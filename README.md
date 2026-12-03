@@ -197,7 +197,7 @@ usbip detach -p 1                    # unplug it (that port number)
 
 `attach.cmd` and `detach.cmd`, in the project folder, do the same with usbip-win2's `usbip.exe`, and say what happened. `detach.cmd` finds the port by itself.
 
-usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA), so the commands or the batch files are the accessible way.
+usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA), so the commands or the batch files are the accessible way. While that window is running, even in the background, it plugs the unit back in by itself straight after it is unplugged, so exit it before unplugging the unit.
 
 * The unit is switched on when `dtusbip` starts, and says "DECtalk U S B ready" (`-q` leaves that out). It is switched off when `dtusbip` stops. On the real unit, power is switched with the volume wheel, not by plugging it in, so here too attaching and detaching only plug it in and out: it keeps running while detached, finishes what it was saying, and keeps its replies until it is attached again.
 * On USB it behaves as the real unit's EZ-USB chip does, as read from that chip's firmware:
