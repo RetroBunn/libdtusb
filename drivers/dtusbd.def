@@ -1,0 +1,22 @@
+; Exports of the Access Solutions dtusbd.dll / dtusbd64.dll, with the same
+; names and ordinals, so programs that import by ordinal also work.
+EXPORTS
+    USBDT_CheckWdmStatus          @1
+    USBDT_CloseSynth              @2
+    USBDT_DisableReadByte         @3
+    USBDT_ForceIndexRead          @4
+    USBDT_GetFirmwareVersion      @5
+    USBDT_HaltIndexes             @6
+    USBDT_OpenSynth               @7
+    USBDT_PauseSpeech             @8
+    USBDT_RawWriteByte            @9
+    USBDT_RawWriteByteImmediate   @10
+    USBDT_ReadByte                @11
+    USBDT_ReadyCheck              @12
+    USBDT_RegisterWindowIndexes   @13
+    USBDT_ResumeIndexes           @14
+    USBDT_ResumeSpeech            @15
+    USBDT_SelectLanguage          @16
+    USBDT_ShutUp                  @17
+    USBDT_WriteByte               @18
+    USBDT_WriteString             @19

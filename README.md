@@ -1,0 +1,321 @@
+# libdtusb
+
+An emulator for the **DECtalk USB** external speech synthesizer from Access Solutions. It runs the unit's original speech-module firmware on an emulated Freescale i.MX1 (ARM920T) and outputs the audio the hardware would send to its speaker: 16-bit mono at 11025 Hz.
+
+Because the real firmware does the synthesis, this is the DECtalk USB voice itself, not a re-implementation of DECtalk.
+
+libdtusb contains none of Access Solutions' code. The firmware images (`DTUUSENG.BIN` etc. from the DECtalk USB firmware update package) are loaded at runtime.
+
+## Status
+
+* All six speech modules boot and speak: US English, UK English, Castilian Spanish, Latin American Spanish, French, German.
+* Language switching works as on the real unit:
+  * Load a directory of modules, and the unit's own `Ctrl-A l n` command switches between them.
+  * `Ctrl-A ls n` saves the default language, and an optional settings file keeps it across runs.
+* DECtalk text, inline `[:commands]`, index marks, Ctrl-C stop and the DECtalk USB `[:power status]` / `[:version]` commands all work.
+* The documented extended commands work:
+  * pause and resume (Ctrl-N / Ctrl-O);
+  * engine reset;
+  * codec volume and mute;
+  * version queries;
+  * user dictionary upload, which programs the emulated flash.
+* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit.
+* Speed: about 15–40× real time on a modern PC (about 12× in a 32-bit build).
+* Output is deterministic: the same input gives the same samples.
+* Verification so far:
+  * The CPU core is differential-tested against Unicorn on random ARMv4T instructions (`tests/difftest.py`).
+  * An API regression test (`tests/apitest.c`, 35 checks) covers the extended commands. Its checks include speech after a language switch matching a freshly started unit of that language sample for sample.
+  * A driver test (`tests/drivertest.c`, 21 checks) drives the drop-in DLL the way the Access Solutions utility does.
+  * Spot checks with a speech recognizer, and pitch checks per voice.
+  * **A recording of a real unit.** Aksel Christoffersen recorded firmware 2.13 speaking a known text. The emulator speaks it with the same timing and pitch, and with waveform coherence 0.99–1.00 below 1.25 kHz (above 0.96 up to 3.5 kHz). The real unit's analog output was measured from the same recording and can be reproduced with the output filter (`dtsay -a`). His recording of firmware 2.10 differs from 2.13 only in the pitch going into and out of sung notes. See [docs/HARDWARE.md](docs/HARDWARE.md).
+* Not emulated:
+  * the EZ-USB chip, although the drop-in DLL handles its commands;
+  * the bootloader / boot monitor (not in the update package).
+
+## Building
+
+Needs a C99 compiler and CMake (MinGW-w64 GCC, MSVC, or GCC/Clang on Linux).
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build
+```
+
+For the 32-bit `dtusbd.dll` you need a 32-bit build, for example with Visual Studio:
+
+```sh
+cmake -S . -B build32 -A Win32
+cmake --build build32 --config Release
+```
+
+MSVC builds link the C runtime statically, so the DLLs and programs need no Visual C++ redistributable.
+
+This builds:
+
+| Output | Description |
+|---|---|
+| `libdtusb.a` / `dtusb.lib` | static library |
+| `dtusb.dll` / `dtusb.so` | shared library |
+| `dtsay` | command-line speaker |
+| `dtcom` | the emulated unit on a serial port, for programs that speak through one (Windows only) |
+| `dtusbip` | the emulated unit as a USB device, over USB/IP, for Access Solutions' own driver (Windows only) |
+| `dtusbd.dll` (32-bit build) / `dtusbd64.dll` (64-bit build) | drop-in replacement for the real unit's Windows driver DLL (Windows only) |
+| `apitest`, `drivertest`, `armstep`, `dtrun` | tests and debugging tools |
+
+## dtsay
+
+```sh
+dtsay "Hello, world."                        # play through the sound card (Windows)
+dtsay -o hello.wav "Hello, world."           # write a WAV file
+dtsay -l de -o de.wav "Guten Tag."           # start in German
+dtsay -e "Hello. \x01l4Bonjour."             # switch language mid-text, like a host would
+dtsay -s unit.nv -e "\x01ls4"                # save French as the default in unit.nv
+dtsay -s unit.nv "Bonjour."                  # ... and it starts in French next time
+dtsay -a "Hello."                            # sound like the unit's headphone jack (measured)
+dtsay -v "[:np] One [:index mark 1] two."    # show index replies
+dtsay -i                                     # speak each line typed on stdin
+dtsay -g -o boot.wav ""                      # keep the "DECtalk U S B ready" greeting
+```
+
+Firmware is looked up in this order:
+
+1. `-f` (a module file, or a directory of them);
+2. `$DTUSB_FIRMWARE`;
+3. the current directory, if it holds `DTU*.BIN` modules;
+4. the program's directory.
+
+## Library
+
+```c
+#include <dtusb.h>
+
+dtusb *d = dtusb_open("path/to/modules", DTUSB_SKIP_GREETING); /* or one .BIN */
+dtusb_speak(d, "[:np] Hello from the DECtalk USB.");
+int16_t buf[1024];
+while (dtusb_busy(d)) {
+    dtusb_render(d, buf, 1024);   /* 11025 Hz mono */
+    /* ... send buf to an audio device or file ... */
+}
+dtusb_close(d);
+```
+
+* `dtusb_write` sends raw bytes, exactly as over the unit's serial port.
+* `dtusb_speak` sends text plus Ctrl-K, so it is spoken at once.
+* `dtusb_stop` interrupts speech.
+* `dtusb_read` returns the unit's replies.
+* `dtusb_set_index_callback` reports index marks with their sample position.
+* `dtusb_open_ex` takes the starting language and a settings file. The settings file is the unit's flash: saved default language, start-up mode and user dictionary.
+* `dtusb_get_language` reports the module currently running.
+* `dtusb_set_output_filter` switches between the raw DAC samples and the measured response of a real unit's headphone jack. It can switch at any time, without clicks.
+
+`dtusb_write`, `dtusb_speak` and `dtusb_stop` can be called from another thread while an audio thread calls `dtusb_render`. See `include/dtusb.h`.
+
+## Using it in place of the real unit
+
+Access Solutions' Windows driver came with a DLL that programs call to talk to the unit: `dtusbd.dll` for 32-bit programs and `dtusbd64.dll` for 64-bit ones. libdtusb builds DLLs with the same names and functions that run the emulated unit and play its voice on the default sound device. No hardware, kernel driver or virtual COM port is involved.
+
+There are two ways to install them.
+
+* **For one program:** put the DLL next to the program's `.exe`, together with the speech modules (`DTU*.BIN`) and, optionally, a `dtusb.ini`.
+* **For every program, including screen readers** (needs administrator rights):
+  1. Copy the DLLs into the Windows system folders, where the original driver put its own:
+
+     | DLL | 64-bit Windows | 32-bit Windows |
+     |---|---|---|
+     | `dtusbd64.dll` (for 64-bit programs) | `C:\Windows\System32` | not used |
+     | `dtusbd.dll` (for 32-bit programs) | `C:\Windows\SysWOW64` | `C:\Windows\System32` |
+
+  2. Put the speech modules and, optionally, `dtusb.ini` in `C:\ProgramData\libdtusb`. Programs that run at the Windows sign-in screen find them there too.
+
+  JAWS supports the DECtalk USB natively, and works with these DLLs: once they are installed, select the DECtalk USB in JAWS's Synthesizer and Braille Manager. Install both DLLs.
+
+The DLL looks for `dtusb.ini` next to itself first, then in `C:\ProgramData\libdtusb`. Every setting is optional:
+
+```ini
+[dtusb]
+; speech modules. Default: %DTUSB_FIRMWARE%, else the DLL's folder if it
+; holds DTU*.BIN modules, else C:\ProgramData\libdtusb
+firmware=C:\DECtalk USB\firmware
+; sound like a real unit's headphone jack
+filter=1
+; say "DECtalk USB ready" when the unit starts
+greeting=1
+; the unit's flash. Default: %LOCALAPPDATA%\libdtusb\dtusb.nv; "none" keeps nothing
+settings=C:\DECtalk USB\unit.nv
+; record every call, to see how a program uses the unit
+log=C:\DECtalk USB\dtusbd.log
+```
+
+Relative paths in `dtusb.ini` are relative to its folder. The settings file keeps what a real unit keeps in its flash: the saved default language and the user dictionary.
+
+Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver package, or `DTUAPP64.EXE` from the 64-bit one) works with the replacement DLL. Its features include sending text, version info, index display and user dictionary download.
+
+**JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed by the test kit below. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
+
+### Test kit
+
+For trying the DLLs on another computer, `drivers/kit/make-kit.ps1` builds a kit in `build/jaws-test` (and `build/jaws-test.zip`). It holds:
+- the MSVC builds of both DLLs;
+- the speech modules;
+- scripts that each run with one keypress.
+
+```sh
+powershell -ExecutionPolicy Bypass -File drivers/kit/make-kit.ps1 -Firmware "C:\DECtalk USB\firmware"
+```
+
+| Script | What it does |
+|---|---|
+| `check-jaws.cmd` | looks through JAWS's files for the DLL and the function names it calls; changes nothing |
+| `say-hello.cmd` | speaks a sentence through the DLL, as a program would, and waits for its index mark |
+| `install.cmd` | copies the DLLs into the system folders and into JAWS's folders where it has its own copy; saves any original first (administrator) |
+| `uninstall.cmd` | puts the originals back and removes libdtusb's copies; leaves the log (administrator) |
+
+The kit's `README.txt` is a step-by-step guide for a JAWS test. Its `dtusb.ini` turns on the greeting, so the unit's "DECtalk U S B ready" is heard when JAWS first loads the DLL, and the log of every call. The kit holds the firmware, so it is only for your own computers.
+
+## As a USB device: dtusbip
+
+`dtusbip` makes the emulated unit a USB device that Windows sees plugged in. Access Solutions' own driver and DLLs then drive it as they would the real unit, and so does any program that supports the DECtalk USB. It works over USB/IP, a protocol for using USB devices across a network:
+
+* `dtusbip` is the server, on the same computer;
+* [usbip-win2](https://github.com/vadimgrn/usbip-win2) is the client that attaches the device to Windows.
+
+Windows only.
+
+Setting up, once (each step needs an administrator):
+
+1. Install usbip-win2. Its x64 drivers are signed by Microsoft, so Windows needs no test mode. It may ask for a restart.
+
+   **Not on Windows To Go** (Windows running from a USB drive). usbip-win2's drivers join the USB stack that Windows boots from, and installing it there can stop Windows from booting. Use a computer or virtual machine with Windows on an internal disk.
+2. Install Access Solutions' DECtalk USB driver package (`dtusb64` for 64-bit Windows). Windows uses it when the device is first attached.
+
+Then:
+
+```sh
+dtusbip                              # serve the unit on 127.0.0.1, port 3240
+usbip attach -r 127.0.0.1 -b 1-1     # plug it in (from another window)
+usbip port                           # the port number it was given
+usbip detach -p 1                    # unplug it (that port number)
+```
+
+* The unit is switched on when `dtusbip` starts, and says "DECtalk U S B ready" (`-q` leaves that out). It is switched off when `dtusbip` stops. On the real unit, power is switched with the volume wheel, not by plugging it in, so here too attaching and detaching only plug it in and out: it keeps running while detached, finishes what it was saying, and keeps its replies until it is attached again.
+* On USB it behaves as the real unit's EZ-USB chip does, as read from that chip's firmware:
+  * the same descriptors and pipes;
+  * text taken no faster than the unit's 19200-baud link;
+  * replies held until their audio has been heard.
+
+  See docs/HARDWARE.md, "USB mode".
+* It listens on 127.0.0.1 only, so only this computer can attach it. `--listen 0.0.0.0` lets other computers on the network attach it too, and anyone who can reach the port can then.
+* The flash settings file, `-l`, `-a`, `-o`, `-n` and the firmware lookup work as in `dtcom`, below.
+
+Status: checked with its own USB/IP client (`tests/usbiptest.py`). It has not yet been tried with usbip-win2 and Access Solutions' driver.
+
+## On a serial port: dtcom
+
+A real DECtalk USB also has a serial mode, where it works like a DECtalk Express on an RS-232 port. `dtcom` puts the emulated unit on one end of a virtual null-modem cable, so that programs that speak through a DECtalk on a serial port can use it. It needs a pair of connected virtual ports, such as a [com0com](https://com0com.sourceforge.net/) pair. Windows only.
+
+```sh
+dtcom COM9          # answer on COM9; the program that speaks uses COM8
+dtcom -v COM9       # also show the traffic both ways
+dtcom -l fr COM9    # start in French
+dtcom -a COM9       # sound like the unit's headphone jack (measured)
+dtcom -q COM9       # no announcements when it starts
+```
+
+With a com0com pair, `dtcom` says which port the program should use: the other end of the pair. Set the program to a DECtalk Express or DECtalk USB on that port, at 9600 baud. (com0com passes data at any speed unless it is set to emulate the baud rate.)
+
+* Start `dtcom` before the program, and leave it running. Ctrl+C stops it. The program can close and reopen its port meanwhile.
+* When it starts, the unit says "DECtalk U S B ready", then "R S 232 mode.". The second is what the unit's USB chip announces at power-on in serial mode.
+* Replies, such as index marks, go back over the port when the audio they belong to has been heard.
+* Bytes from the program are handled as the unit's USB chip handles them in serial mode (docs/HARDWARE.md, "Serial mode"):
+  * Ctrl-C stops speech at once and is answered with XON and `01`;
+  * XOFF and XON pause and resume the unit's replies;
+  * Ctrl-E is answered with `10 HBL`;
+  * Ctrl-P and the three bytes after it are ignored;
+  * a doubled space or period is dropped;
+  * Ctrl-X Ctrl-Y enters a command mode for the chip's own commands.
+
+  Binary data, such as a user dictionary, has to go through that command mode's pass-through (`0x0E`), as on a real unit.
+* The unit's flash settings (saved default language, user dictionary) are kept in the same file as the drop-in DLL's, `%LOCALAPPDATA%\libdtusb\dtusb.nv`; `-s FILE` uses another file and `-s none` keeps nothing.
+* `dtcom` holds RTS and DTR on, so a program that waits for CTS, DSR or DCD sees them on. Like the real unit, it never sends XOFF.
+* `-o FILE` writes the audio to a WAV file instead of playing it, and `-n` plays nothing.
+* Firmware is looked up as for `dtsay`.
+
+## NVDA add-on
+
+`nvda-addon/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only.
+
+```sh
+cmake --build build/cmake            # the 64-bit MinGW dtusb.dll
+python nvda-addon/build.py           # writes build/dtusbemu-<version>.nvda-addon
+```
+
+The firmware is not part of the add-on. NVDA asks for it when the synthesizer is first chosen. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose the module files themselves. Each one is a language, so `DTUUSENG.BIN` alone gives US English only. The modules are copied into a `DTUSB` folder in NVDA's configuration folder. For a portable copy, that folder is inside the portable folder.
+
+* **Voice:** one entry per installed module (language).
+* **Variant:** the DECtalk speaker (Paul, Betty, Harry, and so on).
+* **Rate:** 75–600 words per minute.
+* **Pitch, inflection:** relative to each speaker's own pitch and range.
+* **Volume:** uses the unit's own volume control.
+* **Output filter:** an option for the headphone-jack sound.
+
+It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
+
+`nvda-addon/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file. The add-on has not yet been run inside NVDA itself.
+
+## How it works
+
+The unit has an ARM (i.MX1) that runs DECtalk, and an EZ-USB that bridges USB, or the RS-232 port, to the ARM's UART. libdtusb emulates the ARM side:
+
+* the ARM920T CPU with MMU;
+* the interrupt controller, UARTs, timers and GPIO;
+* the NOR flash;
+* the SSI audio port and the UDA1341 codec's volume and mute controls.
+
+Host text goes into UART1 at 19200 baud, the rate the EZ-USB uses towards the ARM. (The 9600 baud in the manual is the RS-232 port, which is on the EZ-USB.) Audio is captured from the SSI. Details are in [docs/HARDWARE.md](docs/HARDWARE.md).
+
+## Testing
+
+The firmware is not part of libdtusb. The tests that run it need the folder that holds the six speech modules, given as an argument or in `$DTUSB_FIRMWARE`:
+
+```sh
+export DTUSB_FIRMWARE="/path/to/firmware"
+build/apitest "$DTUSB_FIRMWARE/DTUUSENG.BIN" "$DTUSB_FIRMWARE"   # second argument: all six modules
+build/drivertest build/dtusbd64.dll "$DTUSB_FIRMWARE"            # the drop-in DLL; silent, about 25 s
+python tests/difftest.py build/armstep.dll 50000                 # needs: pip install unicorn
+python nvda-addon/tests/test_addon.py                            # the NVDA driver, outside NVDA; needs numpy
+python tests/comtest.py --unit COM9 --program COM8               # dtcom over a com0com pair; needs pyserial
+python tests/usbiptest.py                                        # dtusbip, with its own USB/IP client; installs nothing
+```
+
+`comtest.py` starts `dtcom` itself, on the `--unit` end of the pair, and talks to it from the `--program` end, so nothing else may have either port open. Its audio goes to a WAV file, not the speakers.
+
+`ctest` in a build directory runs `apitest` and `drivertest`. They use the CMake setting `DTUSB_FIRMWARE_DIR`, which defaults to `$DTUSB_FIRMWARE` when CMake is first run; without either, they are left out. To set it later: `cmake -DDTUSB_FIRMWARE_DIR=/path/to/firmware build/cmake`.
+
+Comparing with a recording of a real unit and the text it spoke (neither is included; needs numpy, scipy; ffmpeg for non-WAV files):
+
+```sh
+python tools/compare.py recording.wav --text-file text.txt           # raw DAC vs unit
+python tools/compare.py recording.wav --text-file text.txt --filter  # with the output filter
+```
+
+`compare.py` reports:
+
+* speech length and pitch for both;
+* the unit's sample clock;
+* the frequency response relative to the emulator, plus coherence, which shows how closely the two waveforms match.
+
+## Credits
+
+* Aksel Christoffersen, for the test text and recordings of a real DECtalk USB running firmware 2.13 and 2.10, and for suggesting the output-filter toggle.
+* Access Solutions' 2004 demo recording (`decdemo.mp3`), which independently confirms the measured output response.
+
+## License
+
+libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LICENSE). That covers libdtusb's own code and documentation only. The DECtalk USB firmware belongs to Access Solutions and is not included. Neither are the recordings and Access Solutions' driver packages that libdtusb was checked against and worked out from.
+
+## Possible next steps
+
+* Trying `dtusbip` with usbip-win2 and Access Solutions' driver, then with a screen reader that supports the DECtalk USB.
+* Trying `dtcom` with a screen reader's DECtalk Express driver.
+* A SAPI 5 wrapper around `dtusb.dll`.
+* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS. ZoomText on its own does not use these synthesizers.

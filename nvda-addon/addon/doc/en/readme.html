@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DECtalk USB (emulated)</title>
+</head>
+<body>
+<h1>DECtalk USB (emulated)</h1>
+
+<p>This add-on lets NVDA speak with an emulated Access Solutions DECtalk USB.
+It runs the unit's own speech-module firmware on emulated hardware, so the
+voice is the unit's own, not an imitation of it.</p>
+
+<h2>Getting the firmware</h2>
+<p>The firmware belongs to Access Solutions and is not included with the
+add-on. You need the speech modules from the DECtalk USB firmware update:
+DTUUSENG.BIN (US English), DTUUKENG.BIN (UK English), DTUCSPAN.BIN
+(Castilian Spanish), DTULSPAN.BIN (Latin American Spanish), DTUFRNCH.BIN
+(French) and DTUGERMN.BIN (German). Each module is one language. Install
+only the ones you want: DTUUSENG.BIN alone gives you US English and nothing
+else. There are two ways to install them:</p>
+<ul>
+<li>Choose DECtalk USB (emulated) in NVDA's Select Synthesizer dialog
+(NVDA+Control+S). Without the firmware, NVDA reports that the synthesizer
+could not be loaded and keeps your current one. You are then asked to choose
+the module files.</li>
+<li>Open NVDA's settings (NVDA+Control+G), go to the DECtalk USB category,
+and press "Add speech modules". Choose the module files, then press OK or
+Apply to start using them.</li>
+</ul>
+<p>In the file browser you can choose one file, or several at once with
+Control or Shift. The modules are copied into a folder called DTUSB in
+NVDA's user configuration folder. That folder is inside the portable folder
+for a portable copy of NVDA, so a portable copy keeps its DECtalk USB.
+Modules are recognised by their contents, so renamed files work too. Adding
+a module for a language that is already installed replaces it.</p>
+<p>To remove a language, select it in the list of installed speech modules
+in the DECtalk USB category, press "Remove speech module", and confirm. Its
+file is deleted from the DTUSB folder. Press OK or Apply and, if DECtalk USB
+(emulated) is your current synthesizer, it restarts without that language.
+While DECtalk USB (emulated) is your current synthesizer, its last module
+cannot be removed; choose another synthesizer first.</p>
+
+<h2>Settings</h2>
+<ul>
+<li><strong>Voice</strong> is the language: one entry for each installed
+speech module.</li>
+<li><strong>Variant</strong> is the DECtalk speaker: Paul, Betty, Harry,
+Frank, Dennis, Kit, Ursula, Rita or Wendy.</li>
+<li><strong>Rate</strong> runs from 75 to 600 words per minute. The unit's
+own default, 180, is where it starts.</li>
+<li><strong>Pitch</strong> and <strong>Inflection</strong> at 50 are the
+speaker's own average pitch and pitch range. Pitch 0 and 100 are an octave
+lower and higher; inflection 0 is a monotone.</li>
+<li><strong>Volume</strong> uses the unit's own volume control.</li>
+<li><strong>Sound like the unit's headphone jack</strong> filters the
+output the way a real unit's headphone output sounds, which has less bass.
+When it is off, you hear exactly what the unit sent to its audio chip.</li>
+</ul>
+
+<h2>Languages</h2>
+<p>When the language changes, either from the Voice setting or through
+NVDA's automatic language switching, the unit restarts into the other
+module, just as the real one does. The other modules beep briefly when they
+start, as the real unit does. The US English module would say "DECtalk USB
+ready" instead; the add-on leaves that out.</p>
+
+<h2>Credits</h2>
+<p>The emulator is libdtusb. The reference recordings that it was checked
+against are by Aksel Christoffersen.</p>
+</body>
+</html>

@@ -1,0 +1,13 @@
+build/
+*.wav
+__pycache__/
+*.pyc
+*.nvda-addon
+*.nv
+
+# results and logs from testing the drop-in DLL (the kit writes these)
+*.log
+*-report.txt
+# reference text and recordings that are not ours to publish
+/dtusb.txt
+*.mp3
