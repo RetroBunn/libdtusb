@@ -21,7 +21,7 @@ The speech modules are read from `C:\ProgramData\libdtusb`, which the drop-in DL
 
 ## Settings
 
-Settings are flat TOML files, read before every utterance, so a change is heard on the next one: `%APPDATA%\libdtusb\sapi.toml` for each user, then `%ProgramData%\libdtusb\sapi.toml` for the whole machine, which is what the Windows sign-in screen uses.
+Settings are flat TOML files, read before every utterance, so a change is heard on the next one: `%APPDATA%\libdtusb\sapi.toml` for each user, then `%ProgramData%\libdtusb\settings\sapi.toml` for the whole machine, which is what the Windows sign-in screen uses. Every account may write the machine's file, so that the settings its owner chose last are the ones the sign-in screen speaks with. The folder above it, which holds the speech modules, is writable by administrators only, because programs running as SYSTEM read it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -30,7 +30,20 @@ Settings are flat TOML files, read before every utterance, so a change is heard 
 | `Inflection` | `50` | The pitch range, 0 to 100: 50 is the speaker's own, 0 is a monotone. |
 | `Diagnostics` | `0` | `1` writes a log of what the engine did to `%TEMP%\dtusb_sapi.log`, without the text; `2` adds the start of the text. |
 
-## Registering
+## The settings window
+
+`dtusb_sapi_settings.exe` opens the settings window (`settings.ps1`, beside it), adapted from Panthera's. It lists the six languages, each with its state: its voices registered, installed but not registered, not installed, or registered with its speech module missing.
+
+* **Add speech modules** asks for the module files themselves (`DTUUSENG.BIN` and so on, from the firmware update package), as the NVDA add-on does, so a language can be installed on its own. They are copied into `%ProgramData%\libdtusb` and their voices registered, with one permission prompt.
+* **Remove speech modules** unregisters the checked languages' voices and deletes their modules. The drop-in DLLs use the same folder.
+* **Register** and **Unregister** do just that for the checked languages, for 32-bit and 64-bit programs at once.
+* The four settings below are saved as they change, to this user's file and the machine's, and the next utterance uses them.
+
+When it opens, the window offers to register a language whose module is installed but whose voices are not (a "no" is remembered), and to unregister voices whose module has gone missing, since those would be listed in every program and could not speak. It also warns when the diagnostic log is on for every account.
+
+Whatever needs administrator rights is done by running the same script elevated for that one task. Each of those trips also sets the folders' permissions: `%ProgramData%\libdtusb` readable by every account and writable only by administrators and SYSTEM, with nothing inherited from `%ProgramData%`, and its `settings` folder writable by every account.
+
+## Registering by hand
 
 Each DLL registers into the registry view of its own bitness, so the 32-bit DLL is registered with the 32-bit `regsvr32` (in `SysWOW64`) and the 64-bit one with the 64-bit `regsvr32` (in `System32`). Both need administrator rights.
 
@@ -49,4 +62,18 @@ The module names are `useng`, `ukeng`, `cspan`, `lspan`, `frnch` and `germn`.
 
 `sapivoice` goes through Windows' own SAPI, with a voice registered for the current user only, speaking into a WAV file, and removes its registry entries afterwards. SAPI reports no events when it speaks into a file, for any voice, so `sapivoice` does not check them.
 
-Both run with `ctest`, given the firmware folder (`-DDTUSB_FIRMWARE_DIR`).
+`settings_test.ps1` builds the settings window without showing it, with scratch settings files and module folder, and checks its accessible names and access keys, the language list, the settings files and the helpers of the elevated trips. It touches neither this machine's settings nor the registry.
+
+All of them run with `ctest`; `sapitest` and `sapivoice` need the firmware folder (`-DDTUSB_FIRMWARE_DIR`).
+
+## Building
+
+The voices are built with MSVC, as 32-bit and 64-bit Release builds, as the drop-in DLLs are (see the main README). Then `stage.ps1` puts them together in `build\sapi-stage`, laid out as they are installed:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File sapi\stage.ps1
+```
+
+Voices registered from that folder are registered from where they are, so they stop working if it is moved or deleted.
+
+`installer.iss`, adapted from Panthera's, builds the installer from that folder with [Inno Setup](https://jrsoftware.org/isinfo.php) 6 or 7: `ISCC sapi\installer.iss` writes `build\dtusb-sapi-<version>-setup.exe`. It installs the DLLs, the settings window and a Start menu shortcut to it, "DECtalk USB SAPI settings", in Program Files. On a fresh install it registers the voices of the speech modules already in `%ProgramData%\libdtusb` and sets that folder's permissions; on an upgrade it registers again only the languages that were registered. It includes no firmware, and uninstalling leaves the speech modules where they are.

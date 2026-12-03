@@ -20,6 +20,12 @@ add_executable(sapivoice sapivoice.cpp)
 target_link_libraries(sapivoice PRIVATE sapi ole32 advapi32)
 target_compile_definitions(sapivoice PRIVATE UNICODE _UNICODE)
 target_compile_options(sapivoice PRIVATE /EHsc /W3)
+# opens the settings window (settings.ps1, beside it) without a console
+add_executable(dtusb_sapi_settings WIN32 settings_launcher.c)
+target_compile_definitions(dtusb_sapi_settings PRIVATE UNICODE _UNICODE)
+
+add_test(NAME sapisettings COMMAND powershell -NoProfile -ExecutionPolicy Bypass -STA
+         -File ${CMAKE_CURRENT_SOURCE_DIR}/settings_test.ps1)
 if(DTUSB_FIRMWARE_DIR)
   add_test(NAME sapi COMMAND sapitest ${DTUSB_FIRMWARE_DIR})
   add_test(NAME sapivoice COMMAND sapivoice $<TARGET_FILE:dtusb_sapi> ${DTUSB_FIRMWARE_DIR})

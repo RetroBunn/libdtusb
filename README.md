@@ -73,6 +73,7 @@ This builds:
 | `dtcom` | the emulated unit on a serial port, for programs that speak through one (Windows only) |
 | `dtusbip` | the emulated unit as a USB device, over USB/IP, for Access Solutions' own driver (Windows only) |
 | `dtusbd.dll` (32-bit build) / `dtusbd64.dll` (64-bit build) | drop-in replacement for the real unit's Windows driver DLL (Windows only) |
+| `dtusb_sapi.dll`, `dtusb_sapi_settings.exe` (MSVC builds) | SAPI 5 voices for every Windows program that uses SAPI, and their settings window (Windows only); see [sapi/README.md](sapi/README.md) |
 | `apitest`, `drivertest`, `armstep`, `dtrun` | tests and debugging tools |
 
 ## dtsay
@@ -264,6 +265,19 @@ It also supports index marks, spelling, pauses, and NVDA's automatic language sw
 
 `nvda/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file. The add-on has not yet been run inside NVDA itself.
 
+## SAPI 5 voices
+
+`sapi/` makes the emulated unit a SAPI 5 speech engine, so every Windows program that speaks through SAPI 5 can use it, including screen readers' SAPI drivers. Each language module gives nine voices, one per DECtalk speaker, named "DECtalk USB Paul (emulated)" and so on, so that they cannot be confused with other DECtalk SAPI voices. It is adapted from the SAPI driver of [Panthera Speech](https://github.com/tgeczy/panthera-speech) by Tamas Geczy.
+
+It installs with its own installer, built from the 32-bit and 64-bit MSVC Release builds with [Inno Setup](https://jrsoftware.org/isinfo.php):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File sapi\stage.ps1   # build\sapi-stage
+ISCC sapi\installer.iss                                              # build\dtusb-sapi-<version>-setup.exe
+```
+
+The installer includes no firmware. Its settings window, **DECtalk USB SAPI settings** in the Start menu, adds speech modules by choosing the `.BIN` files, registers and unregisters each language's voices, and holds the engine's settings. The modules go in `C:\ProgramData\libdtusb`, which the drop-in DLLs use too. See [sapi/README.md](sapi/README.md).
+
 ## How it works
 
 The unit has an ARM (i.MX1) that runs DECtalk, and an EZ-USB that bridges USB, or the RS-232 port, to the ARM's UART. libdtusb emulates the ARM side:
@@ -310,13 +324,14 @@ python tools/compare.py recording.wav --text-file text.txt --filter  # with the 
 
 * Aksel Christoffersen, for the test text and recordings of a real DECtalk USB running firmware 2.13 and 2.10, for suggesting the output-filter toggle, and for his mirror of the DECtalk Archive, which keeps the firmware and drivers available.
 * Access Solutions' 2004 demo recording (`decdemo.mp3`), which independently confirms the measured output response.
+* Tamas Geczy, whose [Panthera Speech](https://github.com/tgeczy/panthera-speech) SAPI driver the SAPI 5 voices are adapted from.
 
 ## License
 
-libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LICENSE). That covers libdtusb's own code and documentation only. The DECtalk USB firmware belongs to Access Solutions and is not included. Neither are the recordings and Access Solutions' driver packages that libdtusb was checked against and worked out from.
+libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LICENSE). That covers libdtusb's own code and documentation only. The SAPI 5 voices are adapted from Panthera Speech, also under the MIT License; its notice is in [sapi/LICENSE-Panthera.txt](sapi/LICENSE-Panthera.txt). The DECtalk USB firmware belongs to Access Solutions and is not included. Neither are the recordings and Access Solutions' driver packages that libdtusb was checked against and worked out from.
 
 ## Possible next steps
 
 * Trying `dtcom` with a screen reader's DECtalk Express driver.
-* A SAPI 5 wrapper around `dtusb.dll`.
+* Trying the SAPI 5 voices with screen readers' SAPI 5 support, such as NVDA's and JAWS's. Their events (bookmarks, words) are tested only outside SAPI so far, since SAPI reports none when speaking into a file.
 * Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS. ZoomText on its own does not use these synthesizers.

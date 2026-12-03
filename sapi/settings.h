@@ -32,7 +32,7 @@ std::wstring settings_serialize(const SettingsTable &table);
 bool settings_read_file(const std::wstring &path, SettingsTable &out);
 bool settings_write_file(const std::wstring &path, const SettingsTable &table);
 /* Where the two files live: %APPDATA%\libdtusb\sapi.toml and
- * %ProgramData%\libdtusb\sapi.toml, unless the environment says otherwise
+ * %ProgramData%\libdtusb\settings\sapi.toml, unless the environment says otherwise
  * (DTUSB_SAPI_SETTINGS_USER / _MACHINE, read once, for tests). */
 std::wstring settings_user_path();
 std::wstring settings_machine_path();

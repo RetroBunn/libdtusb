@@ -188,19 +188,23 @@ static std::wstring env_override(const wchar_t *name) {
     return (n && n < MAX_PATH) ? std::wstring(buf) : std::wstring();
 }
 
-static std::wstring settings_path(REFKNOWNFOLDERID id, const wchar_t *envName, const wchar_t *overrideName) {
+static std::wstring settings_path(REFKNOWNFOLDERID id, const wchar_t *envName, const wchar_t *overrideName,
+                                  const wchar_t *subfolder) {
     std::wstring o = env_override(overrideName);
     if (!o.empty()) return o;
     std::wstring dir = known_folder(id, envName);
     if (dir.empty()) return dir;
-    return dir + L"\\" SETTINGS_FOLDER L"\\" SETTINGS_FILE;
+    return dir + L"\\" SETTINGS_FOLDER + subfolder + L"\\" SETTINGS_FILE;
 }
 
 std::wstring settings_user_path() {
-    return settings_path(FOLDERID_RoamingAppData, L"APPDATA", L"DTUSB_SAPI_SETTINGS_USER");
+    return settings_path(FOLDERID_RoamingAppData, L"APPDATA", L"DTUSB_SAPI_SETTINGS_USER", L"");
 }
+/* In a folder of its own, the one every account may write to: the folder
+ * above it holds the speech modules and the drop-in DLLs' dtusb.ini, which
+ * programs running as SYSTEM read, so only administrators may write there. */
 std::wstring settings_machine_path() {
-    return settings_path(FOLDERID_ProgramData, L"ProgramData", L"DTUSB_SAPI_SETTINGS_MACHINE");
+    return settings_path(FOLDERID_ProgramData, L"ProgramData", L"DTUSB_SAPI_SETTINGS_MACHINE", L"\\settings");
 }
 
 /* ---- the cache ---------------------------------------------------------- */
