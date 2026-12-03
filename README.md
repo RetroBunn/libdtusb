@@ -120,12 +120,14 @@ There are two ways to install them.
 
 * **For one program:** put the DLL next to the program's `.exe`, together with the speech modules (`DTU*.BIN`) and, optionally, a `dtusb.ini`.
 * **For every program, including screen readers** (needs administrator rights):
-  1. Copy the DLLs into the Windows system folders, where the original driver put its own:
+  1. Copy the DLLs into the Windows system folders:
 
      | DLL | 64-bit Windows | 32-bit Windows |
      |---|---|---|
      | `dtusbd64.dll` (for 64-bit programs) | `C:\Windows\System32` | not used |
      | `dtusbd.dll` (for 32-bit programs) | `C:\Windows\SysWOW64` | `C:\Windows\System32` |
+
+     Access Solutions' driver puts its `dtusbd64.dll` in `System32` too, so the replacement takes its place. Its 64-bit package puts the 32-bit `dtusbd.dll` in `C:\Windows` instead of `SysWOW64`. Windows searches `SysWOW64` first, so the copy there is the one 32-bit programs load, even with the original still installed.
 
   2. Put the speech modules and, optionally, `dtusb.ini` in `C:\ProgramData\libdtusb`. Programs that run at the Windows sign-in screen find them there too.
 
@@ -170,7 +172,8 @@ Setting up, once (each step needs an administrator):
 1. Install usbip-win2. Its x64 drivers are signed by Microsoft, so Windows needs no test mode. It may ask for a restart.
 
    **Not on Windows To Go** (Windows running from a USB drive). usbip-win2's drivers join the USB stack that Windows boots from, and installing it there can stop Windows from booting. Use a computer or virtual machine with Windows on an internal disk.
-2. Install Access Solutions' DECtalk USB driver package (`dtusb64` for 64-bit Windows). Windows uses it when the device is first attached.
+2. If libdtusb's drop-in DLLs are installed, delete them from `System32` and `SysWOW64` first. Otherwise programs keep loading them, and never reach the device.
+3. Install Access Solutions' driver package (`dtusb64` for 64-bit Windows) as its own instructions (`README64.TXT`) say: with the unit switched on and plugged in. So start `dtusbip` and attach the unit, as below. Windows lists it in Device Manager under "Other devices" as "DECtalk USB". Open it, choose Update driver, then "Browse my computer for drivers", and give the package's folder. The unit then moves to "Sound, video and game controllers", and the driver's DLLs are copied into place.
 
 Then:
 
