@@ -113,3 +113,9 @@ if(WIN32)
     add_test(NAME driver COMMAND drivertest $<TARGET_FILE:dtusbd> ${DTUSB_FIRMWARE_DIR})
   endif()
 endif()
+
+# the SAPI 5 voices (sapi/): MSVC only, as the SAPI headers come with its
+# Windows SDK
+if(MSVC)
+  add_subdirectory(sapi)
+endif()

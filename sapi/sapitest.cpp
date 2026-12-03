@@ -1,0 +1,443 @@
+/* Tests of the DECtalk USB SAPI engine, without SAPI: the engine is driven
+ * through a fake voice token and a fake engine site, as SAPI would drive it,
+ * and the sound goes to memory, not the speakers.
+ *
+ *     sapitest FIRMWARE_FOLDER
+ *
+ * The fake token and site are adapted from Panthera Speech's SAPI tests
+ * (sapi/resident_test.cpp), Copyright (c) 2026 Tamas Geczy, MIT License:
+ * see sapi/README.md.
+ */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <sapi.h>
+#include <sapiddk.h>
+#include <sperror.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <string>
+#include <vector>
+#include "engine.h"
+#include "unit.h"
+#include "voices.h"
+
+using namespace dtusb_sapi;
+
+static int failures;
+static void check(bool ok, const char *what) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok) failures++;
+}
+
+class FakeToken : public ISpObjectToken {
+    LONG refs;
+    std::wstring module, speaker, folder;
+
+public:
+    FakeToken(const wchar_t *m, const wchar_t *s, const std::wstring &f) : refs(1), module(m), speaker(s), folder(f) {}
+    STDMETHODIMP QueryInterface(REFIID i, void **p) {
+        if (i == IID_IUnknown || i == IID_ISpObjectToken || i == IID_ISpDataKey) {
+            *p = this;
+            AddRef();
+            return S_OK;
+        }
+        *p = 0;
+        return E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() { return ++refs; }
+    STDMETHODIMP_(ULONG) Release() { return --refs; }
+    STDMETHODIMP GetStringValue(LPCWSTR name, LPWSTR *value) {
+        const std::wstring *v = !name                          ? &speaker
+                                : !wcscmp(name, L"DTUSBModule") ? &module
+                                : !wcscmp(name, L"DTUSBSpeaker") ? &speaker
+                                : !wcscmp(name, L"DataPath")     ? &folder
+                                                                 : 0;
+        if (!v) return SPERR_NOT_FOUND;
+        *value = (LPWSTR)CoTaskMemAlloc((v->size() + 1) * sizeof(wchar_t));
+        if (!*value) return E_OUTOFMEMORY;
+        wcscpy_s(*value, v->size() + 1, v->c_str());
+        return S_OK;
+    }
+    STDMETHODIMP SetData(LPCWSTR, ULONG, const BYTE *) { return E_NOTIMPL; }
+    STDMETHODIMP GetData(LPCWSTR, ULONG *, BYTE *) { return E_NOTIMPL; }
+    STDMETHODIMP SetStringValue(LPCWSTR, LPCWSTR) { return E_NOTIMPL; }
+    STDMETHODIMP SetDWORD(LPCWSTR, DWORD) { return E_NOTIMPL; }
+    STDMETHODIMP GetDWORD(LPCWSTR, DWORD *) { return E_NOTIMPL; }
+    STDMETHODIMP OpenKey(LPCWSTR, ISpDataKey **) { return E_NOTIMPL; }
+    STDMETHODIMP CreateKey(LPCWSTR, ISpDataKey **) { return E_NOTIMPL; }
+    STDMETHODIMP DeleteKey(LPCWSTR) { return E_NOTIMPL; }
+    STDMETHODIMP DeleteValue(LPCWSTR) { return E_NOTIMPL; }
+    STDMETHODIMP EnumKeys(ULONG, LPWSTR *) { return E_NOTIMPL; }
+    STDMETHODIMP EnumValues(ULONG, LPWSTR *) { return E_NOTIMPL; }
+    STDMETHODIMP SetId(LPCWSTR, LPCWSTR, BOOL) { return E_NOTIMPL; }
+    STDMETHODIMP GetId(LPWSTR *) { return E_NOTIMPL; }
+    STDMETHODIMP GetCategory(ISpObjectTokenCategory **) { return E_NOTIMPL; }
+    STDMETHODIMP CreateInstance(IUnknown *, DWORD, REFIID, void **) { return E_NOTIMPL; }
+    STDMETHODIMP GetStorageFileName(REFCLSID, LPCWSTR, LPCWSTR, ULONG, LPWSTR *) { return E_NOTIMPL; }
+    STDMETHODIMP RemoveStorageFileName(REFCLSID, LPCWSTR, BOOL) { return E_NOTIMPL; }
+    STDMETHODIMP Remove(const CLSID *) { return E_NOTIMPL; }
+    STDMETHODIMP IsUISupported(LPCWSTR, void *, ULONG, IUnknown *, BOOL *) { return E_NOTIMPL; }
+    STDMETHODIMP DisplayUI(HWND, LPCWSTR, LPCWSTR, void *, ULONG, IUnknown *) { return E_NOTIMPL; }
+    STDMETHODIMP MatchesAttributes(LPCWSTR, BOOL *) { return E_NOTIMPL; }
+};
+
+class FakeSite : public ISpTTSEngineSite {
+    LONG refs;
+
+public:
+    std::vector<BYTE> audio;
+    struct Event {
+        SPEVENTENUM id;
+        std::wstring name;
+        ULONGLONG offset;
+        WPARAM w;
+        LPARAM l;
+    };
+    std::vector<Event> events;
+    ULONGLONG interest = (1ULL << SPEI_TTS_BOOKMARK);
+    size_t abortAfter = 0;
+    USHORT volume = 100;
+    long rate = 0;
+    /* ISpVoice::Skip: once skipAfter bytes are written, ask to skip skipAsk
+     * sentences; skipped is what the engine said it skipped. */
+    size_t skipAfter = 0;
+    long skipAsk = 0, skipped = -999;
+    bool skipAsked = false;
+    FakeSite() : refs(1) {}
+    STDMETHODIMP QueryInterface(REFIID, void **p) {
+        *p = this;
+        AddRef();
+        return S_OK;
+    }
+    STDMETHODIMP_(ULONG) AddRef() { return ++refs; }
+    STDMETHODIMP_(ULONG) Release() { return --refs; }
+    STDMETHODIMP AddEvents(const SPEVENT *e, ULONG n) {
+        for (ULONG i = 0; i < n; i++)
+            events.push_back({(SPEVENTENUM)e[i].eEventId,
+                              e[i].elParamType == SPET_LPARAM_IS_STRING && e[i].lParam ? (const wchar_t *)e[i].lParam
+                                                                                       : L"",
+                              e[i].ullAudioStreamOffset, e[i].wParam, e[i].lParam});
+        return S_OK;
+    }
+    STDMETHODIMP GetEventInterest(ULONGLONG *i) {
+        *i = interest;
+        return S_OK;
+    }
+    STDMETHODIMP_(DWORD) GetActions() {
+        if (abortAfter && audio.size() >= abortAfter) return SPVES_ABORT;
+        return (skipAfter && !skipAsked && audio.size() >= skipAfter) ? SPVES_SKIP : 0;
+    }
+    STDMETHODIMP Write(const void *p, ULONG n, ULONG *w) {
+        audio.insert(audio.end(), (const BYTE *)p, (const BYTE *)p + n);
+        if (w) *w = n;
+        return S_OK;
+    }
+    STDMETHODIMP GetRate(long *r) {
+        *r = rate;
+        return S_OK;
+    }
+    STDMETHODIMP GetVolume(USHORT *v) {
+        *v = volume;
+        return S_OK;
+    }
+    STDMETHODIMP GetSkipInfo(SPVSKIPTYPE *t, long *n) {
+        *t = SPVST_SENTENCE;
+        *n = skipAsk;
+        return S_OK;
+    }
+    STDMETHODIMP CompleteSkip(long n) {
+        skipAsked = true;
+        skipped = n;
+        return S_OK;
+    }
+    std::vector<Event> only(SPEVENTENUM id) const {
+        std::vector<Event> out;
+        for (auto &e : events)
+            if (e.id == id) out.push_back(e);
+        return out;
+    }
+};
+
+/* A fragment list as SAPI hands it over once it has parsed the markup.
+ * Fragments are separated by "|"; "#name" is a bookmark; a fragment may
+ * open with {r=N} (rate), {p=N} (pitch), {v=N} (volume), {s} (spell) or
+ * {sil=N} (N ms of silence, with no text). Source offsets are counted as if
+ * the fragments' text were one string. */
+struct Script {
+    std::vector<SPVTEXTFRAG> frags;
+    std::vector<std::wstring> text;
+    explicit Script(const std::wstring &s) {
+        size_t at = 0;
+        for (;;) {
+            size_t bar = s.find(L'|', at);
+            text.push_back(s.substr(at, bar == std::wstring::npos ? std::wstring::npos : bar - at));
+            if (bar == std::wstring::npos) break;
+            at = bar + 1;
+        }
+        frags.assign(text.size(), SPVTEXTFRAG());
+        ULONG src = 0;
+        for (size_t i = 0; i < text.size(); i++) {
+            SPVTEXTFRAG &f = frags[i];
+            memset(&f, 0, sizeof f);
+            f.State.eAction = SPVA_Speak;
+            f.State.Volume = 100;
+            std::wstring &t = text[i];
+            while (!t.empty() && t[0] == L'{') {
+                size_t close = t.find(L'}');
+                std::wstring m = t.substr(1, close - 1);
+                t.erase(0, close + 1);
+                if (m == L"s") f.State.eAction = SPVA_SpellOut;
+                else if (!m.compare(0, 4, L"sil=")) {
+                    f.State.eAction = SPVA_Silence;
+                    f.State.SilenceMSecs = _wtol(m.c_str() + 4);
+                } else if (!m.compare(0, 2, L"r=")) f.State.RateAdj = _wtol(m.c_str() + 2);
+                else if (!m.compare(0, 2, L"p=")) f.State.PitchAdj.MiddleAdj = _wtol(m.c_str() + 2);
+                else if (!m.compare(0, 2, L"v=")) f.State.Volume = (USHORT)_wtol(m.c_str() + 2);
+            }
+            if (!t.empty() && t[0] == L'#') {
+                f.State.eAction = SPVA_Bookmark;
+                t.erase(0, 1);
+            }
+            f.pTextStart = t.empty() ? 0 : t.c_str();
+            f.ulTextLen = (ULONG)t.size();
+            f.ulTextSrcOffset = src;
+            if (f.State.eAction != SPVA_Bookmark) src += (ULONG)t.size();
+            if (i + 1 < text.size()) f.pNext = &frags[i + 1];
+        }
+    }
+};
+
+static std::wstring g_firmware;
+
+static ISpTTSEngine *engine(const wchar_t *module, const wchar_t *speaker, HRESULT *setResult = 0,
+                            const std::wstring *folder = 0) {
+    ISpTTSEngine *e = 0;
+    if (FAILED(create_engine(IID_ISpTTSEngine, (void **)&e))) return 0;
+    ISpObjectWithToken *w = 0;
+    e->QueryInterface(IID_ISpObjectWithToken, (void **)&w);
+    FakeToken *t = new FakeToken(module, speaker, folder ? *folder : g_firmware);
+    HRESULT hr = w->SetObjectToken(t);
+    w->Release();
+    if (setResult) *setResult = hr;
+    if (FAILED(hr)) {
+        e->Release();
+        return 0;
+    }
+    return e;
+}
+
+static HRESULT say(ISpTTSEngine *e, const wchar_t *script, FakeSite &site) {
+    Script s(script);
+    return e->Speak(0, GUID_NULL, 0, s.frags.data(), &site);
+}
+
+static double seconds(const FakeSite &s) { return s.audio.size() / 2.0 / DTUSB_SAMPLE_RATE; }
+
+static int peak(const FakeSite &s) {
+    int p = 0;
+    const short *a = (const short *)s.audio.data();
+    for (size_t i = 0; i < s.audio.size() / 2; i++) p = max(p, abs((int)a[i]));
+    return p;
+}
+
+/* the longest run of exact zeros, in ms */
+static double longest_zeros(const FakeSite &s) {
+    const short *a = (const short *)s.audio.data();
+    size_t best = 0, run = 0;
+    for (size_t i = 0; i < s.audio.size() / 2; i++) {
+        run = a[i] ? 0 : run + 1;
+        if (run > best) best = run;
+    }
+    return best * 1000.0 / DTUSB_SAMPLE_RATE;
+}
+
+static void set_setting(const std::wstring &file, const char *line) {
+    FILE *f = 0;
+    if (!_wfopen_s(&f, file.c_str(), L"w") && f) {
+        fprintf(f, "%s\n", line);
+        fclose(f);
+    }
+}
+
+int wmain(int argc, wchar_t **argv) {
+    if (argc < 2) {
+        fprintf(stderr, "usage: sapitest FIRMWARE_FOLDER\n");
+        return 2;
+    }
+    g_firmware = argv[1];
+    /* settings of this test's own, not the user's */
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring userSettings = std::wstring(tmp) + L"dtusb_sapitest_user.toml";
+    std::wstring machineSettings = std::wstring(tmp) + L"dtusb_sapitest_machine.toml";
+    DeleteFileW(userSettings.c_str());
+    DeleteFileW(machineSettings.c_str());
+    SetEnvironmentVariableW(L"DTUSB_SAPI_SETTINGS_USER", userSettings.c_str());
+    SetEnvironmentVariableW(L"DTUSB_SAPI_SETTINGS_MACHINE", machineSettings.c_str());
+    CoInitializeEx(0, COINIT_MULTITHREADED);
+    units_init();
+
+    ISpTTSEngine *paul = engine(L"useng", L"paul");
+    check(paul != 0, "a US English voice takes its token");
+    if (!paul) return 1;
+
+    {
+        FakeSite s;
+        DWORD t0 = GetTickCount();
+        HRESULT hr = say(paul, L"Hello, this is the emulated DECtalk USB.", s);
+        DWORD first = GetTickCount() - t0;
+        FakeSite s2;
+        t0 = GetTickCount();
+        say(paul, L"Hello, this is the emulated DECtalk USB.", s2);
+        DWORD second = GetTickCount() - t0;
+        printf("     (%.2f s of speech; %lu ms the first time, with the unit starting, %lu ms after)\n", seconds(s),
+               (unsigned long)first, (unsigned long)second);
+        check(hr == S_OK && seconds(s) > 1.0 && peak(s) > 3000, "it speaks a sentence");
+        check(s.audio.size() == s2.audio.size(), "and the same again, sample for sample in length");
+        const short *a = (const short *)s.audio.data();
+        size_t n = s.audio.size() / 2, tail = 0;
+        while (tail < n && !a[n - 1 - tail]) tail++;
+        check(tail >= DTUSB_SAMPLE_RATE / 20, "ending in at least 50 ms of silence");
+    }
+    {
+        /* JAWS: a word per fragment, a bookmark between every pair */
+        FakeSite s;
+        HRESULT hr = say(paul, L"Hello|#1|world|#2|again", s);
+        auto m = s.only(SPEI_TTS_BOOKMARK);
+        check(hr == S_OK && m.size() == 2 && m[0].name == L"1" && m[1].name == L"2" && m[0].w == 1 && m[1].w == 2,
+              "bookmarks between words come back, in order");
+        check(m.size() == 2 && m[0].offset > 0 && m[0].offset < m[1].offset && m[1].offset < s.audio.size() &&
+                  m[0].offset % 2 == 0,
+              "each at its place in the sound");
+        printf("     (marks at %.2f s and %.2f s of %.2f s)\n", m.size() > 0 ? m[0].offset / 22050.0 : 0,
+               m.size() > 1 ? m[1].offset / 22050.0 : 0, seconds(s));
+    }
+    {
+        FakeSite s;
+        HRESULT hr = say(paul, L"#7", s);
+        check(hr == S_OK && s.only(SPEI_TTS_BOOKMARK).size() == 1 && s.audio.empty(),
+              "a bookmark with nothing to say is answered, without sound");
+    }
+    {
+        FakeSite s;
+        s.interest |= (1ULL << SPEI_WORD_BOUNDARY) | (1ULL << SPEI_SENTENCE_BOUNDARY);
+        HRESULT hr = say(paul, L"The quick brown fox. It jumps!", s);
+        auto w = s.only(SPEI_WORD_BOUNDARY);
+        bool places = w.size() == 6 && w[0].l == 0 && w[0].w == 3 && w[1].l == 4 && w[1].w == 5 && w[2].l == 10 &&
+                      w[3].l == 16 && w[3].w == 3 && w[4].l == 21 && w[4].w == 2 && w[5].l == 24 && w[5].w == 5;
+        bool rising = true;
+        for (size_t i = 1; i < w.size(); i++) rising = rising && w[i].offset > w[i - 1].offset;
+        check(hr == S_OK && places, "word events name each word's place and length in the text");
+        check(rising && !w.empty() && w.back().offset < s.audio.size(), "and come in order, as each is spoken");
+        auto t = s.only(SPEI_SENTENCE_BOUNDARY);
+        check(t.size() == 2 && t[0].l == 0 && t[0].w == 21 && t[1].l == 21 && t[1].w == 9 && t[1].offset > t[0].offset,
+              "sentence events too");
+    }
+    {
+        FakeSite s;
+        s.skipAfter = DTUSB_SAMPLE_RATE / 2 * 2;
+        s.skipAsk = 1;
+        FakeSite whole;
+        say(paul, L"This is the first sentence, and it is long. Second one. Third one.", whole);
+        HRESULT hr = say(paul, L"This is the first sentence, and it is long. Second one. Third one.", s);
+        check(hr == S_OK && s.skipped == 1 && s.audio.size() < whole.audio.size() * 3 / 4,
+              "a skip of one sentence goes on from the next");
+    }
+    {
+        FakeSite fast, slow;
+        say(paul, L"{r=10}One two three four five six seven eight.", fast);
+        say(paul, L"{r=-10}One two three four five six seven eight.", slow);
+        printf("     (%.2f s at +10, %.2f s at -10)\n", seconds(fast), seconds(slow));
+        check(seconds(slow) > seconds(fast) * 3, "rate +10 is faster than -10, by the unit's 75 to 600 words a minute");
+        FakeSite app;
+        app.rate = 10;
+        say(paul, L"One two three four five six seven eight.", app);
+        check(app.audio.size() == fast.audio.size(), "the application's rate counts as the markup's does");
+    }
+    {
+        FakeSite loud, quiet, markup;
+        quiet.volume = 50;
+        say(paul, L"Volume.", loud);
+        say(paul, L"Volume.", quiet);
+        say(paul, L"{v=50}Volume.", markup);
+        double ratio = (double)peak(quiet) / peak(loud);
+        printf("     (peaks: %d at 100, %d at 50, %d with {v=50})\n", peak(loud), peak(quiet), peak(markup));
+        double ratio2 = (double)peak(markup) / peak(loud);
+        check(ratio > 0.45 && ratio < 0.55 && ratio2 > 0.45 && ratio2 < 0.55,
+              "volume 50 is half the amplitude, from the application or the markup");
+    }
+    {
+        FakeSite word, spelled;
+        say(paul, L"photograph", word);
+        say(paul, L"{s}photograph", spelled);
+        printf("     (%.2f s spoken, %.2f s spelled)\n", seconds(word), seconds(spelled));
+        check(seconds(spelled) > seconds(word) * 2, "spelled text is read letter by letter");
+    }
+    {
+        FakeSite s;
+        HRESULT hr = say(paul, L"Before|{sil=500}|after", s);
+        check(hr == S_OK && longest_zeros(s) >= 500, "a silence is that much silence");
+    }
+    {
+        FakeSite fresh;
+        say(paul, L"Yes.", fresh);
+        FakeSite cut;
+        cut.abortAfter = DTUSB_SAMPLE_RATE / 2 * 2;
+        DWORD t0 = GetTickCount();
+        HRESULT hr = say(paul, L"This sentence is going to be cut off long before it ends, by an interruption.", cut);
+        DWORD took = GetTickCount() - t0;
+        check(hr == S_OK && seconds(cut) < 0.7 && took < 1000, "an interruption stops it at once");
+        FakeSite after;
+        say(paul, L"Yes.", after);
+        check(after.audio.size() == fresh.audio.size(), "and nothing of it is left for the next utterance");
+    }
+    {
+        FakeSite off, on;
+        say(paul, L"[:rate 600]One two three four five six seven eight.", off);
+        set_setting(userSettings, "AcceptCommands = 1");
+        say(paul, L"[:rate 600]One two three four five six seven eight.", on);
+        set_setting(userSettings, "");
+        printf("     (%.2f s with commands ignored, %.2f s with them accepted)\n", seconds(off), seconds(on));
+        check(seconds(on) < seconds(off) * 0.6, "embedded commands work only when the setting accepts them");
+        FakeSite back;
+        say(paul, L"Yes.", back);
+        FakeSite plain;
+        say(paul, L"Yes.", plain);
+        check(back.audio.size() == plain.audio.size(), "and the next utterance is back to normal");
+    }
+    {
+        ISpTTSEngine *betty = engine(L"useng", L"betty");
+        FakeSite b, p;
+        say(betty, L"Hello.", b);
+        say(paul, L"Hello.", p);
+        check(betty && b.audio.size() && b.audio != p.audio, "Betty is not Paul");
+        if (betty) betty->Release();
+    }
+    {
+        wchar_t empty[MAX_PATH];
+        GetTempPathW(MAX_PATH, empty);
+        std::wstring nowhere = std::wstring(empty) + L"dtusb_sapitest_no_firmware";
+        CreateDirectoryW(nowhere.c_str(), 0);
+        HRESULT hr = S_OK;
+        ISpTTSEngine *none = engine(L"useng", L"paul", &hr, &nowhere);
+        check(!none && hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND), "a voice whose module is missing is refused");
+        RemoveDirectoryW(nowhere.c_str());
+    }
+    if (module_present(g_firmware, MODULES[5])) {
+        ISpTTSEngine *german = engine(L"germn", L"paul");
+        FakeSite s;
+        HRESULT hr = german ? say(german, L"Guten Tag. Wie geht es Ihnen?", s) : E_FAIL;
+        check(hr == S_OK && seconds(s) > 1.0, "a German voice speaks German");
+        if (german) german->Release();
+    } else {
+        printf("skip (no DTUGERMN.BIN)\n");
+    }
+
+    paul->Release();
+    units_close();
+    DeleteFileW(userSettings.c_str());
+    DeleteFileW(machineSettings.c_str());
+    printf(failures ? "%d failed\n" : "all passed\n", failures);
+    return failures ? 1 : 0;
+}
