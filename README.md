@@ -6,6 +6,17 @@ Because the real firmware does the synthesis, this is the DECtalk USB voice itse
 
 libdtusb contains none of Access Solutions' code. The firmware images (`DTUUSENG.BIN` etc. from the DECtalk USB firmware update package) are loaded at runtime.
 
+## Getting the firmware and drivers
+
+Access Solutions offered the firmware update and the Windows drivers as free downloads, but their website is no longer available. Aksel Christoffersen's mirror of the DECtalk Archive has them:
+
+* Firmware 2.13, with the speech modules libdtusb needs: [dtufirm_v213.zip](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Software/dtufirm_v213.zip)
+* Drivers for Windows 98 to XP: [DTUWIN.ZIP](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Drivers/DTUWIN.ZIP)
+* Drivers for 32-bit Windows Vista and later: [dtusb32_windows8.zip](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Drivers/dtusb32_windows8.zip)
+* Drivers for 64-bit Windows Vista and later: [dtusb64.zip](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Drivers/dtusb64.zip)
+
+Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbip`, which hands the emulated unit to Access Solutions' own driver. The drop-in DLLs take the place of the drivers' DLLs, but the driver packages also hold Access Solutions' utility, which works with them.
+
 ## Status
 
 * All six speech modules boot and speak: US English, UK English, Castilian Spanish, Latin American Spanish, French, German.
@@ -293,7 +304,7 @@ python tools/compare.py recording.wav --text-file text.txt --filter  # with the 
 
 ## Credits
 
-* Aksel Christoffersen, for the test text and recordings of a real DECtalk USB running firmware 2.13 and 2.10, and for suggesting the output-filter toggle.
+* Aksel Christoffersen, for the test text and recordings of a real DECtalk USB running firmware 2.13 and 2.10, for suggesting the output-filter toggle, and for his mirror of the DECtalk Archive, which keeps the firmware and drivers available.
 * Access Solutions' 2004 demo recording (`decdemo.mp3`), which independently confirms the measured output response.
 
 ## License
