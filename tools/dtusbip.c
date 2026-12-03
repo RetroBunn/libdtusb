@@ -57,6 +57,10 @@
 #define BUSID "1-1"
 #define RING 512   /* the 8051's buffer for the unit's replies */
 #define PACKET 64  /* wMaxPacketSize of every endpoint */
+/* bytes the 19200-baud link sends in the time of one buffer of sound (256
+ * samples, 23 ms): the emulated unit only shows how far its link has got
+ * after each buffer it renders */
+#define LINK_SLACK 44
 
 /* ------------------------------------------------------------------ */
 /* Descriptors, as in DTUEE26.IIC                                      */
@@ -98,7 +102,6 @@ static SOCKET listener = INVALID_SOCKET;
 static CRITICAL_SECTION dev;
 static SOCKET client = INVALID_SOCKET; /* the attached client, if any */
 static urb *ep2_q, *ep6out_q, *ep6in_q, *idle_q;
-static int ep2_busy;                   /* a packet is going down the link */
 static unsigned char in6[2][16];       /* EP6 IN, double-buffered (USBPAIR) */
 static int in6_len[2], in6_count;
 static unsigned char last_req;         /* OUT6BUF[0] as last written */
@@ -355,9 +358,12 @@ static void pump(void)
     for (size_t i = 0; i < got; i++) ring_push(in[i]);
 
     /* EP2: the 8051 sends each packet down the link byte by byte, and
-     * takes the next once it has sent them all */
-    if (ep2_busy && live_input_pending() == 0) ep2_busy = 0;
-    while (ep2_q && !ep2_busy) {
+     * takes the next once it has sent them all. The emulated link's progress
+     * is only known after each buffer of sound, so a packet is taken while
+     * fewer bytes are waiting than the link sends in that time. Text still
+     * goes no faster than 19200 baud, and a program that sends one byte per
+     * packet, as the 64-bit DLL does, is not held to one byte a buffer. */
+    while (ep2_q && live_input_pending() < LINK_SLACK) {
         urb *u = ep2_q;
         uint32_t n = u->length - u->done;
         if (n > PACKET) n = PACKET;
@@ -368,7 +374,6 @@ static void pump(void)
             }
             live_write(u->data + u->done, n);
             u->done += n;
-            ep2_busy = 1;
         }
         if (u->done >= u->length) complete(pop(&ep2_q), 0, u->length, NULL);
     }
@@ -611,7 +616,6 @@ static DWORD WINAPI connection_main(LPVOID arg)
              * the 8051's buffer are kept */
             client = s;
             drop_all(&ep2_q); drop_all(&ep6out_q); drop_all(&ep6in_q); drop_all(&idle_q);
-            ep2_busy = 0;
             in6_count = 0;
             last_req = 0;
             configuration = alt_setting = 0;

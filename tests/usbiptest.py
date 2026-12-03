@@ -279,6 +279,20 @@ def main():
 		t6, got = c.read_until(b"[:index 6]", 5, got)
 		check(t6 is not None, "and to the end")
 
+		# the 64-bit DLL sends each byte a screen reader writes as its own
+		# packet; they must not each wait a whole buffer of sound for the link
+		c.command(6)
+		phrase = b"[:index mark 7]Exit Alt plus F 4[:index mark 8]\v"
+		start = time.monotonic()
+		for b in phrase:
+			c.write(bytes([b]))
+		took = time.monotonic() - start
+		check(took < 0.3, f"{len(phrase)} one-byte packets, as the 64-bit DLL sends them, are taken at once ({took:.2f} s)")
+		t7, got = c.read_until(b"[:index 7]", 3)
+		check(t7 is not None and t7 - start < 0.6, "and spoken at once" + (f" ({t7 - start:.2f} s)" if t7 else ""))
+		t8, got = c.read_until(b"[:index 8]", 5, got)
+		check(t8 is not None, "and to the end")
+
 		# a pending read can be cancelled, and EP4 IN never answers
 		seq = c.submit(6, IN, 64)
 		seq4 = c.submit(4, IN, 64)

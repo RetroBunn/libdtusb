@@ -400,6 +400,7 @@ Two programs put the emulated unit where Access Solutions' own software, or any 
   * the link-speed commands are ignored;
   * a stop sends two Ctrl-Cs (`dtusb_stop()`) where the 8051 sends one;
   * the 8051's timeouts are not modelled;
-  * the mode switch cannot move while the unit runs.
+  * the mode switch cannot move while the unit runs;
+  * `dtusbip` takes the next EP2 packet while fewer than 44 bytes are waiting for the link (what it sends in 23 ms), not only once all of them have gone. The emulated link's progress is only known after each 23 ms buffer of sound, so waiting for every byte would hold a program that sends one byte per packet, as the 64-bit DLL does, to one byte per 23 ms: over a second for a screen reader's phrase. Text still goes no faster than 19200 baud.
 * **Sample rate:** libdtusb outputs 11025 Hz, while the hardware plays at 11029.4 Hz. The difference is 0.04%, far below what anyone can hear.
 * **Analog output:** reproduced by the measured filter above, from one recording.

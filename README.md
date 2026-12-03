@@ -195,6 +195,10 @@ usbip port                           # the port number it was given
 usbip detach -p 1                    # unplug it (that port number)
 ```
 
+`attach.cmd` and `detach.cmd`, in the project folder, do the same with usbip-win2's `usbip.exe`, and say what happened. `detach.cmd` finds the port by itself.
+
+usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA), so the commands or the batch files are the accessible way.
+
 * The unit is switched on when `dtusbip` starts, and says "DECtalk U S B ready" (`-q` leaves that out). It is switched off when `dtusbip` stops. On the real unit, power is switched with the volume wheel, not by plugging it in, so here too attaching and detaching only plug it in and out: it keeps running while detached, finishes what it was saying, and keeps its replies until it is attached again.
 * On USB it behaves as the real unit's EZ-USB chip does, as read from that chip's firmware:
   * the same descriptors and pipes;
@@ -205,7 +209,7 @@ usbip detach -p 1                    # unplug it (that port number)
 * It listens on 127.0.0.1 only, so only this computer can attach it. `--listen 0.0.0.0` lets other computers on the network attach it too, and anyone who can reach the port can then.
 * The flash settings file, `-l`, `-a`, `-o`, `-n` and the firmware lookup work as in `dtcom`, below.
 
-Status: checked with its own USB/IP client (`tests/usbiptest.py`). It has not yet been tried with usbip-win2 and Access Solutions' driver.
+Status: works with usbip-win2 and Access Solutions' 64-bit driver. Their utility (`DTUAPP64.EXE`) and JAWS speak through it. Also checked with its own USB/IP client (`tests/usbiptest.py`).
 
 ## On a serial port: dtcom
 
@@ -313,7 +317,6 @@ libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LIC
 
 ## Possible next steps
 
-* Trying `dtusbip` with usbip-win2 and Access Solutions' driver, then with a screen reader that supports the DECtalk USB.
 * Trying `dtcom` with a screen reader's DECtalk Express driver.
 * A SAPI 5 wrapper around `dtusb.dll`.
 * Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS. ZoomText on its own does not use these synthesizers.
