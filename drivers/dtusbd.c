@@ -46,8 +46,15 @@
 #define DEV_QUEUE 65536 /* replies the unit has sent but nobody has polled */
 #define POLL_MAX 16     /* bytes per poll, as the original's bulk read */
 
-#define NBUF 6
-#define BUFLEN 256 /* 23 ms per buffer at 11025 Hz */
+#define NBUF 16       /* up to 372 ms of sound queued while the unit speaks */
+#define BUFLEN 256    /* 23 ms per buffer at 11025 Hz */
+#define QUIET_BUFS 3  /* queued while the unit is quiet, so new speech is not kept waiting */
+#define PREROLL_START 3 /* buffers made before the sound device starts on new speech */
+#define PREROLL_STEP 2  /* added each time the sound runs dry while the unit speaks */
+#define PREROLL_MAX 12  /* must leave room in the queue to go on rendering */
+#if PREROLL_MAX >= NBUF
+#error "PREROLL_MAX must be less than NBUF"
+#endif
 #define IDLE_FRAMES (DTUSB_SAMPLE_RATE * 3 / 10)
 
 /* ------------------------------------------------------------------ */
@@ -360,12 +367,30 @@ static DWORD WINAPI audio_main(LPVOID arg)
                                              CALLBACK_EVENT) == MMSYSERR_NOERROR;
     if (!have_wave) log_line("no sound output; the unit runs silently");
 
+    /* Most of the time the unit is rendered many times faster than real time,
+     * but as speech starts the firmware is busy analysing the text, and the
+     * emulator can need nearly as long as the sound lasts, or longer on a
+     * slow PC. So new speech is not played until a few buffers are ready
+     * (the device is paused meanwhile), and if the sound still runs dry
+     * while the unit speaks, more are held back from then on. */
+    enum { QUIET, STARTING, SPEAKING } phase = QUIET;
+    int preroll = PREROLL_START;
+
     unsigned long long rendered = 0;
     int idle = IDLE_FRAMES; /* frames rendered since the unit went quiet */
     for (;;) {
-        if (InterlockedExchange(&flush_audio, 0) && have_wave) waveOutReset(wo);
+        int flushed = 0;
+        if (InterlockedExchange(&flush_audio, 0)) flushed = 1;
+        if (flushed && have_wave) {
+            waveOutReset(wo);
+            waveOutRestart(wo); /* in case it was paused for new speech */
+        }
         if (InterlockedExchange(&reset_req, 0)) {
-            if (have_wave) waveOutReset(wo);
+            flushed = 1;
+            if (have_wave) {
+                waveOutReset(wo);
+                waveOutRestart(wo);
+            }
             log_line("resetting the unit");
             /* bytes written during the reset are lost, as on a real unit */
             EnterCriticalSection(&cs);
@@ -381,30 +406,68 @@ static DWORD WINAPI audio_main(LPVOID arg)
         }
         if (!unit) { WaitForSingleObject(audio_wake, 100); continue; }
 
+        /* take back the buffers the device has finished */
         int queued = 0;
         for (int i = 0; i < NBUF; i++) {
-            if (hdr[i].dwFlags & WHDR_PREPARED) {
-                if (!(hdr[i].dwFlags & WHDR_DONE)) { queued++; continue; }
-                waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]);
-                hdr[i].dwFlags = 0;
-                EnterCriticalSection(&cs);
-                played += BUFLEN;
-                LeaveCriticalSection(&cs);
-            }
+            if (!(hdr[i].dwFlags & WHDR_PREPARED)) continue;
+            if (!(hdr[i].dwFlags & WHDR_DONE)) { queued++; continue; }
+            waveOutUnprepareHeader(wo, &hdr[i], sizeof hdr[i]);
+            hdr[i].dwFlags = 0;
+            EnterCriticalSection(&cs);
+            played += BUFLEN;
+            LeaveCriticalSection(&cs);
+        }
+        if (flushed) phase = QUIET;
+
+        for (int i = 0; i < NBUF; i++) {
+            if (hdr[i].dwFlags & WHDR_PREPARED) continue;
+            if (flush_audio || reset_req) break; /* stop at once, below */
             int busy = dtusb_busy(unit);
             if (busy) idle = 0;
-            else if (idle >= IDLE_FRAMES) continue;
+            else if (idle >= IDLE_FRAMES) break;
+            if (!busy && phase != STARTING && queued >= QUIET_BUFS) break;
             dtusb_render(unit, bufs[i], BUFLEN);
             rendered += BUFLEN;
             if (!busy) idle += BUFLEN;
             collect_replies(rendered);
             if (have_wave) {
+                int pending = 0; /* buffers the device has not finished */
+                for (int j = 0; j < NBUF; j++)
+                    if ((hdr[j].dwFlags & WHDR_PREPARED) && !(hdr[j].dwFlags & WHDR_DONE)) pending++;
+                if (busy && phase == SPEAKING && !pending) {
+                    /* it finished them all before this one was ready: a gap in the speech */
+                    if (preroll < PREROLL_MAX) {
+                        preroll += PREROLL_STEP;
+                        if (preroll > PREROLL_MAX) preroll = PREROLL_MAX;
+                        log_line("the sound ran dry while speaking (this PC is slow for the "
+                                 "emulator); from now on %d ms are made before speech plays",
+                                 preroll * BUFLEN * 1000 / DTUSB_SAMPLE_RATE);
+                    } else {
+                        log_line("the sound ran dry while speaking");
+                    }
+                    phase = QUIET; /* so the device is held until it has enough again */
+                }
+                if (busy && phase == QUIET) {
+                    if (pending < preroll) {
+                        waveOutPause(wo); /* until enough of the new speech is ready */
+                        phase = STARTING;
+                    } else {
+                        phase = SPEAKING;
+                    }
+                }
                 hdr[i].lpData = (LPSTR)bufs[i];
                 hdr[i].dwBufferLength = sizeof bufs[i];
                 hdr[i].dwFlags = 0;
                 waveOutPrepareHeader(wo, &hdr[i], sizeof hdr[i]);
                 waveOutWrite(wo, &hdr[i], sizeof hdr[i]);
                 queued++;
+                pending++;
+                if (phase == STARTING && (pending >= preroll || pending == NBUF || !busy)) {
+                    waveOutRestart(wo);
+                    phase = busy ? SPEAKING : QUIET;
+                } else if (phase == SPEAKING && !busy) {
+                    phase = QUIET;
+                }
             } else {
                 Sleep(BUFLEN * 1000 / DTUSB_SAMPLE_RATE);
                 EnterCriticalSection(&cs);

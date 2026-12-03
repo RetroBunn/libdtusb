@@ -50,6 +50,8 @@ cmake --build build32 --config Release
 
 MSVC builds link the C runtime statically, so the DLLs and programs need no Visual C++ redistributable.
 
+Build Release, which is the default with a single-configuration generator such as Ninja (`--config Release` with Visual Studio). A Debug build is about three times slower: too slow for live speech through the drop-in DLLs, which then breaks up.
+
 This builds:
 
 | Output | Description |
@@ -148,6 +150,8 @@ log=C:\DECtalk USB\dtusbd.log
 
 Relative paths in `dtusb.ini` are relative to its folder. The settings file keeps what a real unit keeps in its flash: the saved default language and the user dictionary.
 
+The DLL plays the unit's sound itself. As speech starts, the firmware is busy analysing the text, and the emulator then runs only a little faster than real time, so new speech starts playing once its first 70 ms are ready. If the sound still runs dry while the unit speaks, because the PC is too slow, the DLL holds back more from then on, up to 280 ms, and the log says so.
+
 Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver package, or `DTUAPP64.EXE` from the 64-bit one) works with the replacement DLL. Its features include sending text, version info, index display and user dictionary download.
 
 **JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed by the test kit below. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
@@ -155,7 +159,7 @@ Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver packag
 ### Test kit
 
 For trying the DLLs on another computer, `drivers/kit/make-kit.ps1` builds a kit in `build/jaws-test` (and `build/jaws-test.zip`). It holds:
-- the MSVC builds of both DLLs;
+- the MSVC builds of both DLLs, from `build/msvc64` and `build/msvc32`, which must be Release builds (it refuses others);
 - the speech modules;
 - scripts that each run with one keypress.
 

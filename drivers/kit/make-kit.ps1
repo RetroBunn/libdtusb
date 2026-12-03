@@ -25,6 +25,12 @@ $dlls = @{
 }
 foreach ($d in $dlls.Values) {
     if (-not (Test-Path -LiteralPath $d)) { throw "$d is missing: build the MSVC folders first (see the README)." }
+    # a Debug build is about three times slower, too slow to keep the sound going
+    $cache = Join-Path (Split-Path $d) "CMakeCache.txt"
+    $type = Select-String -LiteralPath $cache -Pattern "^CMAKE_BUILD_TYPE:STRING=(.*)$" | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    if ($type -ne "Release") {
+        throw "$(Split-Path $d) is a '$type' build. Configure it with -DCMAKE_BUILD_TYPE=Release and build it again: other builds are too slow, and the speech breaks up."
+    }
 }
 
 if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
