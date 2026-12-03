@@ -154,27 +154,7 @@ The DLL plays the unit's sound itself. As speech starts, the firmware is busy an
 
 Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver package, or `DTUAPP64.EXE` from the 64-bit one) works with the replacement DLL. Its features include sending text, version info, index display and user dictionary download.
 
-**JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed by the test kit below. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
-
-### Test kit
-
-For trying the DLLs on another computer, `drivers/kit/make-kit.ps1` builds a kit in `build/jaws-test` (and `build/jaws-test.zip`). It holds:
-- the MSVC builds of both DLLs, from `build/msvc64` and `build/msvc32`, which must be Release builds (it refuses others);
-- the speech modules;
-- scripts that each run with one keypress.
-
-```sh
-powershell -ExecutionPolicy Bypass -File drivers/kit/make-kit.ps1 -Firmware "C:\DECtalk USB\firmware"
-```
-
-| Script | What it does |
-|---|---|
-| `check-jaws.cmd` | looks through JAWS's files for the DLL and the function names it calls; changes nothing |
-| `say-hello.cmd` | speaks a sentence through the DLL, as a program would, and waits for its index mark |
-| `install.cmd` | copies the DLLs into the system folders and into JAWS's folders where it has its own copy; saves any original first (administrator) |
-| `uninstall.cmd` | puts the originals back and removes libdtusb's copies; leaves the log (administrator) |
-
-The kit's `README.txt` is a step-by-step guide for a JAWS test. Its `dtusb.ini` turns on the greeting, so the unit's "DECtalk U S B ready" is heard when JAWS first loads the DLL, and the log of every call. The kit holds the firmware, so it is only for your own computers.
+**JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed in the system folders as above. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
 
 ## As a USB device: dtusbip
 

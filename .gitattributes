@@ -1,3 +1,0 @@
-# the kit scripts run under cmd and Windows PowerShell
-*.cmd text eol=crlf
-*.ps1 text eol=crlf

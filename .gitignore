@@ -5,9 +5,8 @@ __pycache__/
 *.nvda-addon
 *.nv
 
-# results and logs from testing the drop-in DLL (the kit writes these)
+# logs from testing the drop-in DLL
 *.log
-*-report.txt
 # reference text and recordings that are not ours to publish
 /dtusb.txt
 *.mp3
