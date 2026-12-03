@@ -1,5 +1,5 @@
 /* Text for the DECtalk USB, as the NVDA add-on prepares it
- * (nvda-addon/addon/synthDrivers/dtusbemu.py, _encodeText). */
+ * (nvda/addon/synthDrivers/dtusbemu.py, _encodeText). */
 #include "text.h"
 #include <windows.h>
 #include <cwctype>

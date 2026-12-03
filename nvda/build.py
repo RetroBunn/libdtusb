@@ -1,10 +1,10 @@
 """Build the DECtalk USB (emulated) NVDA add-on.
 
-Packs nvda-addon/addon/ and a 64-bit dtusb.dll (libdtusb built as a DLL)
+Packs nvda/addon/ and a 64-bit dtusb.dll (libdtusb built as a DLL)
 into dtusbemu-<version>.nvda-addon. NVDA 2026.1 and later are 64-bit only.
 
 Usage:
-    python nvda-addon/build.py [--dll PATH] [--out FOLDER]
+    python nvda/build.py [--dll PATH] [--out FOLDER]
 
 By default the DLL is build/cmake/dtusb.dll (the MinGW build, which runs the
 emulator fastest and needs only DLLs that come with Windows) and the add-on

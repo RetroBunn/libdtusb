@@ -244,11 +244,11 @@ With a com0com pair, `dtcom` says which port the program should use: the other e
 
 ## NVDA add-on
 
-`nvda-addon/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only.
+`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only.
 
 ```sh
 cmake --build build/cmake            # the 64-bit MinGW dtusb.dll
-python nvda-addon/build.py           # writes build/dtusbemu-<version>.nvda-addon
+python nvda/build.py                 # writes build/dtusbemu-<version>.nvda-addon
 ```
 
 The firmware is not part of the add-on. NVDA asks for it when the synthesizer is first chosen. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose the module files themselves. Each one is a language, so `DTUUSENG.BIN` alone gives US English only. The modules are copied into a `DTUSB` folder in NVDA's configuration folder. For a portable copy, that folder is inside the portable folder.
@@ -262,7 +262,7 @@ The firmware is not part of the add-on. NVDA asks for it when the synthesizer is
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 
-`nvda-addon/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file. The add-on has not yet been run inside NVDA itself.
+`nvda/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file. The add-on has not yet been run inside NVDA itself.
 
 ## How it works
 
@@ -284,7 +284,7 @@ export DTUSB_FIRMWARE="/path/to/firmware"
 build/apitest "$DTUSB_FIRMWARE/DTUUSENG.BIN" "$DTUSB_FIRMWARE"   # second argument: all six modules
 build/drivertest build/dtusbd64.dll "$DTUSB_FIRMWARE"            # the drop-in DLL; silent, about 25 s
 python tests/difftest.py build/armstep.dll 50000                 # needs: pip install unicorn
-python nvda-addon/tests/test_addon.py                            # the NVDA driver, outside NVDA; needs numpy
+python nvda/tests/test_addon.py                                  # the NVDA driver, outside NVDA; needs numpy
 python tests/comtest.py --unit COM9 --program COM8               # dtcom over a com0com pair; needs pyserial
 python tests/usbiptest.py                                        # dtusbip, with its own USB/IP client; installs nothing
 ```

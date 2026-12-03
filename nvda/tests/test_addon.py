@@ -4,7 +4,7 @@ The driver runs against stand-ins for NVDA's modules (fakenvda.py) and a
 player that plays ten times faster than real time, with the real emulator
 and firmware. Usage:
 
-    python nvda-addon/tests/test_addon.py [--dll PATH] [--firmware FOLDER]
+    python nvda/tests/test_addon.py [--dll PATH] [--firmware FOLDER]
 
 The firmware folder (default: $DTUSB_FIRMWARE) must hold the six DTU*.BIN
 speech modules. Everything the driver played is written to
