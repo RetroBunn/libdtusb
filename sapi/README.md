@@ -18,6 +18,7 @@ The speech modules are read from `C:\ProgramData\libdtusb`, which the drop-in DL
 * Spelled text uses the unit's spell mode. `<silence>` is silence, and `ISpVoice::Skip` moves by sentences.
 * Text is cleaned as the NVDA add-on cleans it: control characters, which the unit would take as commands, become spaces, and so do `[` and `]`, unless embedded commands are accepted (below).
 * Two voices never speak at once in one program: the second waits its turn, unless it is cancelled while it waits.
+* As speech starts, the firmware is busy analysing the text, and the emulator makes sound only a little faster than real time, or slower on a slow PC or one whose processor has just woken. A program playing the first sound at once would then run out, and the start would stutter. So the first 120 ms of each utterance are made before any of it is handed to SAPI; most of that is the unit's own leading silence. If the engine still falls behind real time, it holds back more from then on, up to half a second.
 
 ## Settings
 

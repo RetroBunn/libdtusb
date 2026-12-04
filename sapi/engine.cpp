@@ -33,6 +33,11 @@ static const size_t CHUNK = 512;  /* samples rendered at a time: 46 ms */
 /* Busy and silent for this long, the unit is stuck, and the utterance is
  * abandoned rather than the application kept waiting. */
 static const unsigned STUCK_SAMPLES = 30 * DTUSB_SAMPLE_RATE;
+/* Sound made before any of an utterance is written: 120 ms to start with,
+ * and more, up to half a second, once the engine is seen to fall behind
+ * real time (see speak_run). Used with g_turn held. */
+static const size_t PREROLL_START = DTUSB_SAMPLE_RATE * 12 / 100, PREROLL_MAX = DTUSB_SAMPLE_RATE / 2;
+static size_t g_preroll = PREROLL_START;
 /* [:rate n] takes 75 to 600 words a minute; 180 is the unit's default. */
 static const int MIN_WPM = 75, MAX_WPM = 600, DEFAULT_WPM = 180;
 
@@ -478,6 +483,19 @@ private:
             ULONGLONG streamBase = total, last = total;
             std::vector<int16_t> pcm(CHUNK);
             unsigned silentBusy = 0;
+            /* As speech starts, the firmware is busy analysing the text, and
+             * the emulator makes sound only a little faster than real time,
+             * or slower, on a PC that is slow or has just woken its
+             * processor. A device that starts playing with the first sound
+             * then runs dry, and the start of the utterance stutters. So the
+             * start is held back until g_preroll samples are made (most of
+             * them the unit's own leading silence) or the run is over. */
+            std::vector<int16_t> held;
+            bool flowing = false;
+            LARGE_INTEGER freq, t0;
+            QueryPerformanceFrequency(&freq);
+            t0.QuadPart = 0;
+            double queued = 0, behind = 0; /* seconds: written since it flowed; how far behind in all */
             for (;;) {
                 DWORD act = site->GetActions();
                 if (act & SPVES_ABORT) {
@@ -513,9 +531,33 @@ private:
                     if (gain != 10000) pcm[i] = (int16_t)((long long)pcm[i] * gain / 10000);
                     if (pcm[i] > 32 || pcm[i] < -32) silent = false;
                 }
-                if (!write_out((const BYTE *)pcm.data(), (ULONG)(CHUNK * 2), true)) {
-                    ok = false;
-                    break;
+                if (!flowing) {
+                    held.insert(held.end(), pcm.begin(), pcm.end());
+                    if (!busy || held.size() >= g_preroll) {
+                        QueryPerformanceCounter(&t0);
+                        if (!write_out((const BYTE *)held.data(), (ULONG)(held.size() * 2), true)) {
+                            ok = false;
+                            break;
+                        }
+                        queued = (double)held.size() / DTUSB_SAMPLE_RATE;
+                        held.clear();
+                        flowing = true;
+                    }
+                } else {
+                    /* A device playing from the first write would have run
+                     * out here if the sound written so far is over. */
+                    LARGE_INTEGER now;
+                    QueryPerformanceCounter(&now);
+                    double t = (double)(now.QuadPart - t0.QuadPart) / freq.QuadPart;
+                    if (t > queued) {
+                        behind += t - queued; /* every gap delays the rest: they add up */
+                        queued = t;
+                    }
+                    if (!write_out((const BYTE *)pcm.data(), (ULONG)(CHUNK * 2), true)) {
+                        ok = false;
+                        break;
+                    }
+                    queued += (double)CHUNK / DTUSB_SAMPLE_RATE;
                 }
                 if (aborted || skipping || !busy) break;
                 silentBusy = silent ? silentBusy + (unsigned)CHUNK : 0;
@@ -528,6 +570,13 @@ private:
             if (aborted || skipping || !ok) {
                 unit_settle(u, true);
                 return !skipping;
+            }
+            /* Fell behind real time even so: hold back more from now on. */
+            if (behind > 0.002 && g_preroll < PREROLL_MAX) {
+                g_preroll += (size_t)((behind + 0.05) * DTUSB_SAMPLE_RATE);
+                if (g_preroll > PREROLL_MAX) g_preroll = PREROLL_MAX;
+                logline(L"fell %.0f ms behind real time; from now on %u ms are made before speech is written",
+                        behind * 1000, (unsigned)(g_preroll * 1000 / DTUSB_SAMPLE_RATE));
             }
             /* Index marks the unit did not report go out now, in order. */
             if (!order.empty()) reach(order.size() - 1, total);

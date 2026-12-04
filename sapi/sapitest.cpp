@@ -128,7 +128,16 @@ public:
         if (abortAfter && audio.size() >= abortAfter) return SPVES_ABORT;
         return (skipAfter && !skipAsked && audio.size() >= skipAfter) ? SPVES_SKIP : 0;
     }
+    /* when each write came, and how much sound was written before it */
+    struct Arrival {
+        LONGLONG when;
+        size_t before, bytes;
+    };
+    std::vector<Arrival> arrivals;
     STDMETHODIMP Write(const void *p, ULONG n, ULONG *w) {
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        arrivals.push_back({now.QuadPart, audio.size(), n});
         audio.insert(audio.end(), (const BYTE *)p, (const BYTE *)p + n);
         if (w) *w = n;
         return S_OK;
@@ -233,6 +242,32 @@ static HRESULT say(ISpTTSEngine *e, const wchar_t *script, FakeSite &site) {
 }
 
 static double seconds(const FakeSite &s) { return s.audio.size() / 2.0 / DTUSB_SAMPLE_RATE; }
+
+/* A sound device that starts playing with the first write and plays in real
+ * time: the gaps it would have had to wait through once speech was heard
+ * (silence running dry is only a later start). Returns the longest, in ms,
+ * and counts them. */
+static double worst_gap(const FakeSite &s, int *count) {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    const double rate = DTUSB_SAMPLE_RATE * 2.0;
+    double end = 0, worst = 0; /* when what was written runs out, in s from the first write */
+    bool heard = false;
+    int n = 0;
+    const short *a = (const short *)s.audio.data();
+    for (size_t k = 0; k < s.arrivals.size(); k++) {
+        const auto &w = s.arrivals[k];
+        double t = (double)(w.when - s.arrivals[0].when) / f.QuadPart;
+        if (k && t > end && heard) {
+            n++;
+            if ((t - end) * 1000 > worst) worst = (t - end) * 1000;
+        }
+        end = (t > end ? t : end) + w.bytes / rate;
+        for (size_t i = w.before / 2; i < (w.before + w.bytes) / 2 && !heard; i++) heard = a[i] > 32 || a[i] < -32;
+    }
+    if (count) *count = n;
+    return worst;
+}
 
 static int peak(const FakeSite &s) {
     int p = 0;
@@ -432,6 +467,31 @@ int wmain(int argc, wchar_t **argv) {
         if (german) german->Release();
     } else {
         printf("skip (no DTUGERMN.BIN)\n");
+    }
+
+    {
+        /* what a screen reader sends: short items, a sentence, numbers */
+        static const wchar_t *const items[] = {
+            L"Desktop list", L"Recycle Bin, 1 of 12", L"File Explorer button",
+            L"The quick brown fox jumps over the lazy dog, while the farmer watches from the porch.",
+            L"On 12/03/2026 at 4:57 PM, 1,234,567 people paid $89.95 each.",
+            L"Edit, multi line, blank", L"Start button",
+        };
+        int total = 0, last = 0;
+        double worst = 0;
+        for (int round = 0; round < 3; round++)
+            for (const wchar_t *text : items) {
+                FakeSite s;
+                say(paul, text, s);
+                int n = 0;
+                double w = worst_gap(s, &n);
+                total += n;
+                if (round == 2) last += n;
+                if (w > worst) worst = w;
+                if (n) printf("     (%d gaps, up to %.0f ms: \"%ls\")\n", n, w, text);
+            }
+        printf("     (%d gaps in speech in 21 utterances, up to %.0f ms)\n", total, worst);
+        check(last == 0, "a device playing from the first sound written never runs dry, once the engine has its measure");
     }
 
     paul->Release();
