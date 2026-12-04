@@ -30,7 +30,7 @@ Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbap
   * codec volume and mute;
   * version queries;
   * user dictionary upload, which programs the emulated flash.
-* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit. So does NVDA 2019.2.1, with the DECtalk USB add-on of its day, which the DECtalk Archive keeps (see "A program written with the SDK" in [docs/HARDWARE.md](docs/HARDWARE.md)).
+* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit. Fusion speaks through JAWS, so it works too; ZoomText on its own does not use these synthesizers. NVDA 2019.2.1 also works, with the DECtalk USB add-on of its day, which the DECtalk Archive keeps (see "A program written with the SDK" in [docs/HARDWARE.md](docs/HARDWARE.md)).
 * Speed: about 15–40× real time on a modern PC (about 12× in a 32-bit build).
 * Output is deterministic: the same input gives the same samples.
 * Verification so far:
@@ -329,7 +329,3 @@ python tools/compare.py recording.wav --text-file text.txt --filter  # with the 
 ## License
 
 libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LICENSE). That covers libdtusb's own code and documentation only. The SAPI 5 voices are adapted from Panthera Speech, also under the MIT License; its notice is in [sapi/LICENSE-Panthera.txt](sapi/LICENSE-Panthera.txt). The DECtalk USB firmware belongs to Access Solutions and is not included. Neither are the recordings and Access Solutions' driver packages that libdtusb was checked against and worked out from.
-
-## Possible next steps
-
-* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS, and with NVDA 2019.2.1 and its old add-on. ZoomText on its own does not use these synthesizers. Access Solutions also made a driver for Window-Eyes 4.5, which the DECtalk Archive keeps.
