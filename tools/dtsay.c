@@ -39,7 +39,7 @@ static void usage(void)
         "      --raw            write raw 16-bit 11025 Hz mono PCM to stdout\n"
         "  -i, --interactive    speak each line read from stdin as it arrives\n"
         "  -g, --greeting       keep the power-on announcement\n"
-        "  -a, --analog         sound like a real unit's headphone jack (measured)\n"
+        "  -a, --analog         emulate the unit's DAC (its measured output response)\n"
         "                       (in -i mode, a line \"/filter\" toggles this)\n"
         "  -e, --escapes        interpret \\n \\r \\v \\e \\xHH in the text\n"
         "  -v, --verbose        show replies from the unit (index marks etc.)\n"

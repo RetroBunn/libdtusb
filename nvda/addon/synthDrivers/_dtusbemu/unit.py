@@ -210,5 +210,6 @@ class Unit:
 		return self._lib.dtusb_get_language(self._handle)
 
 	def setFilter(self, on: bool):
-		"""Shape the output like the real unit's headphone jack (any thread)."""
+		"""Emulate the unit's DAC: shape the output as a real unit's DAC and
+		analog output shape it, as measured (any thread)."""
 		self._lib.dtusb_set_output_filter(self._handle, 1 if on else 0)

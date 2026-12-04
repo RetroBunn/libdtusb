@@ -23,7 +23,7 @@
  *   settings=FILE  file that keeps the unit's flash settings (saved default
  *                  language, user dictionary). Default:
  *                  %LOCALAPPDATA%\libdtusb\dtusb.nv; "none" keeps nothing.
- *   filter=1       output filter on (sounds like a real unit's headphone jack)
+ *   filter=1       emulate the unit's DAC (its measured output response)
  *   greeting=1     speak the power-on announcement when the unit starts
  *   log=FILE       write every call and every reply to FILE
  *   audio=0        no sound; the unit still runs in real time (for tests)

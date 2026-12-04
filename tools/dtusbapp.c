@@ -8,7 +8,9 @@
  *                                  unit, as its firmware updater does, and
  *                                  switch it off and on with them
  *   Firmware > Reset               switch it off and on again
- *   Settings > Headphone filter    sound like a real unit's headphone jack
+ *   Settings > Emulate the unit's DAC
+ *                                  shape the sound as a real unit's DAC and
+ *                                  analog output shape it, as measured
  *   Settings > Serial/USB switch   the unit's slide switch, live as on the
  *                                  real unit: in USB mode the unit is served
  *                                  over USB/IP and plugged in with
@@ -402,7 +404,7 @@ static HMENU build_menus(void)
     AppendMenuA(mode_menu, MF_STRING, IDM_SERIAL, "&Serial");
     AppendMenuA(mode_menu, MF_STRING, IDM_USB, "&USB");
     AppendMenuA(port_menu, MF_STRING, IDM_PORT_OFF, "&Off");
-    AppendMenuA(settings, MF_STRING, IDM_FILTER, "&Headphone filter");
+    AppendMenuA(settings, MF_STRING, IDM_FILTER, "Emulate t&he unit's DAC");
     AppendMenuA(settings, MF_POPUP, (UINT_PTR)mode_menu, "Serial/USB &switch");
     AppendMenuA(settings, MF_POPUP, (UINT_PTR)port_menu, "Serial &port");
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)firmware, "&Firmware");
@@ -586,7 +588,7 @@ static void usage(void)
         "  -l, --language LANG  start in us, uk, cs, la, fr or de instead of the\n"
         "                       unit's saved default\n"
         "  -q, --quiet          no power-on announcements\n"
-        "  -a, --analog         sound like a real unit's headphone jack (measured)\n"
+        "  -a, --analog         emulate the unit's DAC (its measured output response)\n"
         "  -o, --output FILE    write the audio to a WAV file instead of playing it\n"
         "  -n, --no-sound       no sound at all (the unit still runs in real time)\n"
         "  -v, --verbose        show the traffic\n");

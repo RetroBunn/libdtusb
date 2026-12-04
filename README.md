@@ -84,7 +84,7 @@ dtsay -l de -o de.wav "Guten Tag."           # start in German
 dtsay -e "Hello. \x01l4Bonjour."             # switch language mid-text, like a host would
 dtsay -s unit.nv -e "\x01ls4"                # save French as the default in unit.nv
 dtsay -s unit.nv "Bonjour."                  # ... and it starts in French next time
-dtsay -a "Hello."                            # sound like the unit's headphone jack (measured)
+dtsay -a "Hello."                            # emulate the unit's DAC (its measured output)
 dtsay -v "[:np] One [:index mark 1] two."    # show index replies
 dtsay -i                                     # speak each line typed on stdin
 dtsay -g -o boot.wav ""                      # keep the "DECtalk U S B ready" greeting
@@ -151,7 +151,7 @@ The DLL looks for `dtusb.ini` next to itself first, then in `C:\ProgramData\libd
 ; speech modules. Default: %DTUSB_FIRMWARE%, else the DLL's folder if it
 ; holds DTU*.BIN modules, else C:\ProgramData\libdtusb
 firmware=C:\DECtalk USB\firmware
-; sound like a real unit's headphone jack
+; emulate the unit's DAC (its measured output response)
 filter=1
 ; say "DECtalk USB ready" when the unit starts
 greeting=1
@@ -178,7 +178,7 @@ Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver packag
 | Firmware | Load Languages... | Choose speech module files (`DTU*.BIN`) to load into the unit, as its firmware updater does. It switches off and on again with them. |
 | Firmware | Reset | Switch the unit off and on again, as with its volume wheel. |
 | Firmware | Exit | Switch the unit off and close the program. |
-| Settings | Headphone filter | Sound like a real unit's headphone jack (measured). |
+| Settings | Emulate the unit's DAC | Shape the sound as a real unit's DAC and analog output shape it, as measured. |
 | Settings | Serial/USB switch | Serial or USB: the unit's slide switch. |
 | Settings | Serial port | Off, or the port to answer on in serial mode. |
 
@@ -236,7 +236,7 @@ dtusbapp --headless --mode usb                     # USB mode, served on 127.0.0
 dtusbapp --headless --mode usb --attach            # and plugged in with usbip-win2
 ```
 
-The other options are those of the two console programs it replaces, `dtcom` and `dtusbip`: `-f` for the firmware (looked up as for `dtsay`), `-s FILE` or `-s none` for the flash settings, `-l` for the starting language, `-q` for no announcements, `-a` for the headphone filter, `-o FILE` to write the audio to a WAV file, `-n` for no sound, `--port` and `--listen` for USB/IP, and `-v` to show the traffic. `dtusbapp --help` lists them.
+The other options are those of the two console programs it replaces, `dtcom` and `dtusbip`: `-f` for the firmware (looked up as for `dtsay`), `-s FILE` or `-s none` for the flash settings, `-l` for the starting language, `-q` for no announcements, `-a` to emulate the unit's DAC, `-o FILE` to write the audio to a WAV file, `-n` for no sound, `--port` and `--listen` for USB/IP, and `-v` to show the traffic. `dtusbapp --help` lists them.
 
 ## NVDA add-on
 
@@ -255,7 +255,7 @@ The firmware is not part of the add-on. While none is installed, NVDA says that 
 * **Rate:** 75–600 words per minute.
 * **Pitch, inflection:** the whole of what the unit allows: an average pitch of 50–350 Hz, and a pitch range of 0–250%. Choosing a voice sets them to that speaker's own, such as 24 and 40 for Paul's 122 Hz and 100%. While they are there, each language speaks with its own version of the speaker.
 * **Volume:** uses the unit's own volume control.
-* **Output filter:** an option for the headphone-jack sound.
+* **Emulate the unit's DAC:** shapes the sound as a real unit's DAC and analog output shape it, as measured; off gives the exact samples the unit sends to its DAC.
 * **Enable classic voices:** on at first, as on a real unit: DECtalk's classic intonation and phrasing (`[:mode reading on]`). Off uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way; see "Reading mode" in [docs/HARDWARE.md](docs/HARDWARE.md).
 * **Accept embedded DECtalk commands in text:** off at first. On, `[:commands]` and `[phonemes]` in what NVDA reads take effect, as with the SAPI voices; control characters never do, and the settings are sent again before the next speech.
 

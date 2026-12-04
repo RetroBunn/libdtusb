@@ -505,9 +505,10 @@ class SynthDriver(SynthDriver):
 		SynthDriver.VolumeSetting(),
 		BooleanDriverSetting(
 			"outputFilter",
-			# Translators: A DECtalk USB (emulated) voice setting: filter the audio
-			# so it sounds like the real unit's headphone output.
-			_("Sound like the unit's &headphone jack"),
+			# Translators: A DECtalk USB (emulated) voice setting: shape the sound as the
+			# real unit's digital-to-analog converter (DAC) and analog output shape it,
+			# as measured from a real unit. Off gives the exact samples sent to the DAC.
+			_("Emulate t&he unit's DAC"),
 			availableInSettingsRing=False,
 			defaultVal=False,
 		),

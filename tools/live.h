@@ -22,7 +22,7 @@ typedef struct {
     const char *settings;    /* file that keeps the flash settings, or NULL */
     dtusb_language language; /* DTUSB_LANG_UNKNOWN: the unit's saved default */
     int greeting;            /* speak the power-on announcement */
-    int analog;              /* headphone-jack output filter */
+    int analog;              /* emulate the unit's DAC (measured output filter) */
     int sound;               /* play on the sound card */
     const char *wav;         /* write the audio here instead of playing it */
     int verbose;             /* report replies dropped by a stop */
@@ -40,7 +40,8 @@ void live_shutdown(void);
 dtusb_language live_language(void);
 /* Nonzero while the unit is switched on. */
 int live_on(void);
-/* The headphone-jack output filter, at once (and at the next power-on). */
+/* Emulating the unit's DAC (the measured output filter), at once (and at
+ * the next power-on). */
 void live_set_filter(int on);
 /* The speech modules the unit runs from the next power-on: a module or a
  * folder of them, as live_options.firmware. */

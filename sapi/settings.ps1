@@ -477,9 +477,9 @@ $acceptCommands.AccessibleName = 'Accept embedded DECtalk commands in text'
 $acceptCommands.Location = New-Object Drawing.Point(12, 24); $acceptCommands.AutoSize = $true
 $filter = New-Object Windows.Forms.CheckBox
 $filter.Name = 'outputFilter'
-$filter.Text = 'Sound like the real unit''s &headphone jack'
-$filter.AccessibleName = 'Sound like the real unit''s headphone jack'
-$filter.AccessibleDescription = 'Shapes the sound as measured from a real DECtalk USB: less bass, a little more presence. Off gives the samples the unit''s chip makes.'
+$filter.Text = 'Emulate t&he unit''s DAC'
+$filter.AccessibleName = 'Emulate the unit''s DAC'
+$filter.AccessibleDescription = 'Shapes the sound as a real DECtalk USB''s digital-to-analog converter and analog output shape it, as measured: less bass, a little more presence. Off gives the exact samples the unit sends to its DAC.'
 $filter.Location = New-Object Drawing.Point(12, 52); $filter.AutoSize = $true
 # On by default, as the unit starts: DECtalk's classic intonation and
 # phrasing, the unit's [:mode reading on]. Off uses the engine's newer rules.

@@ -29,7 +29,7 @@ Settings are flat TOML files, read before every utterance, so a change is heard 
 | Setting | Default | Meaning |
 |---|---|---|
 | `AcceptCommands` | `0` | `1` lets DECtalk commands in the text (`[:np]`, `[:rate 300]`, phonemes) through. |
-| `OutputFilter` | `0` | `1` makes the sound like a real unit's headphone jack. |
+| `OutputFilter` | `0` | `1` emulates the unit's DAC: the sound is shaped as a real unit's DAC and analog output shape it, as measured. |
 | `ClassicVoices` | `1` | `1` uses DECtalk's classic intonation and phrasing, as a real unit does when it is switched on (`[:mode reading on]`). `0` uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way. |
 | `Inflection` | `50` | The pitch range, 0 to 100: 50 is the speaker's own, 0 is a monotone. |
 | `Diagnostics` | `0` | `1` writes a log of what the engine did to `%TEMP%\dtusb_sapi.log`, without the text; `2` adds the start of the text. |
