@@ -52,12 +52,14 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-For the 32-bit `dtusbd.dll` you need a 32-bit build, for example with Visual Studio:
+For the 32-bit DLLs (the drop-in `dtusbd.dll`, and the NVDA add-on's for 32-bit NVDA) you need a 32-bit build. Build it with MSYS2's 32-bit GCC (`pacman -S mingw-w64-i686-gcc`), from the MINGW64 shell, with the 32-bit compiler's folder first on the path:
 
 ```sh
-cmake -S . -B build32 -A Win32
-cmake --build build32 --config Release
+PATH=/mingw32/bin:$PATH cmake -S . -B build32 -G Ninja -DCMAKE_C_COMPILER=/mingw32/bin/gcc.exe
+PATH=/mingw32/bin:$PATH cmake --build build32
 ```
+
+Its DLLs need only DLLs that come with Windows, Windows 7 included. Measured, it runs the emulator a third faster than Visual Studio's own compiler, as fast as the 64-bit MinGW build, with the same sound, sample for sample. That matters on the older PCs that run 32-bit NVDA. clang-cl, from Visual Studio's "C++ Clang Compiler for Windows" component, is as fast: in Visual Studio's x86 Native Tools Command Prompt, `cmake -S . -B build32 -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-m32`. Visual Studio's own compiler works too: `cmake -S . -B build32 -A Win32`, then `cmake --build build32 --config Release`.
 
 MSVC builds link the C runtime statically, so the DLLs and programs need no Visual C++ redistributable.
 
@@ -244,7 +246,7 @@ The other options are those of the two console programs it replaces, `dtcom` and
 
 ```sh
 cmake --build build                      # the 64-bit dtusb.dll (MinGW)
-cmake --build build32 --config Release   # the 32-bit dtusb.dll (Visual Studio, Win32)
+cmake --build build32                    # the 32-bit dtusb.dll (MinGW; see Building)
 python nvda/build.py                     # writes build/dtusbemu-<version>.nvda-addon
 ```
 
@@ -266,6 +268,13 @@ Custom voices are made in the voice manager: NVDA menu, Tools, **DECtalk USB voi
 * **Where:** in `dtusbemu-voices.json` in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.
 * **Sharing:** a voice can be exported to a `.dtv` file and imported from one, in the form the DECtalk for NVDA add-on describes for its voices.
 * **Left out:** `bf` and the HLSyn parameters, which change nothing on the unit, and `lo`, which it does not know (its `[:dv]` name is `g5`). See "Voice parameters" in [docs/HARDWARE.md](docs/HARDWARE.md).
+
+On a slow PC, the emulator can fall behind real time as speech starts, when the firmware is busiest, and the sound then breaks up. The add-on does two things about that, as the SAPI voices do:
+
+* **Long text goes to the unit a clause at a time,** one clause ahead of the one being spoken, rather than whole, cut after a comma, semicolon, colon, full stop, question mark or exclamation mark. The firmware then analyses each clause while the one before it is spoken, instead of the whole text as speech starts. The sound is the same, sample for sample.
+* **Each utterance starts playing once 120 ms of it is made,** most of that the unit's own leading silence. If playback still falls behind, it holds back more from then on, up to half a second, and NVDA's log says so.
+
+Measured with the 32-bit DLL as Visual Studio built it, and replayed as on a PC three times slower, a paragraph of three long sentences broke up 22 times when given whole and played as it was made. Given a clause at a time and held back 120 ms, it did not break up at all, even replayed as on a PC six times slower.
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 

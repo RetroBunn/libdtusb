@@ -17,6 +17,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -857,6 +858,86 @@ def main():
 		refused = True
 	check("and a configuration that still names it keeps the voice in use", refused and synth.voice == "harry")
 	synth.voice = "paul"
+
+	# Long text goes to the unit a clause at a time, one piece ahead of the one
+	# being spoken, so that a slow PC keeps up (see PACE_BASE).
+	paragraph = (
+		b"It was the best of times, it was the worst of times, it was the age of wisdom, "
+		b"it was the age of foolishness, it was the epoch of belief. Short, very. And so on."
+	)
+	pieces = driver._clauses(paragraph)
+	check(
+		"long text is cut after clause punctuation, short clauses joined, and nothing is lost",
+		b"".join(pieces) == paragraph
+		and len(pieces) > 2
+		and all(p.endswith((b", ", b". ")) and len(p) >= driver.MIN_PIECE for p in pieces[:-1]),
+		str(pieces),
+	)
+	bracketed = b"y" * 45 + b"[hx'ehlow, wer'ld], then more."
+	check(
+		"never inside a [:command] or [phonemes]",
+		driver._clauses(bracketed) == [b"y" * 45 + b"[hx'ehlow, wer'ld], ", b"then more."],
+		str(driver._clauses(bracketed)),
+	)
+	check("and short text stays whole", driver._clauses(b"Paste. Control plus V.") == [b"Paste. Control plus V."])
+	writes = []
+	synth._unit.write = lambda data: (writes.append((bytes(data), len(player.played))), unitWrite(data))[1]
+	longText = (
+		"It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of "
+		"foolishness, it was the epoch of belief, it was the epoch of incredulity, it was the season of Light."
+	)
+	ok, audio, _ = say([longText, IndexCommand(83)], timeout=60)
+	synth._unit.write = lambda data: (sent.append(bytes(data)), unitWrite(data))[1]
+	speechWrites = [(d, p) for d, p in writes if b"was the" in d]
+	marks = [int(m) for d, _ in speechWrites for m in re.findall(rb"\[:index mark (\d+)\]", d)]
+	written = re.sub(rb"\[:index mark \d+\]", b"", b"".join(d for d, _ in writes))
+	check(
+		"long text goes to the unit in pieces, each ending with a private mark",
+		ok
+		and len(speechWrites) >= 4
+		and longText.encode() in written
+		and [m for m in marks if m != 83] and all(31000 <= m < 32000 for m in marks if m != 83),
+		f"{len(speechWrites)} pieces, marks {marks}",
+	)
+	check(
+		"the first two go at once, the rest once speech has started",
+		speechWrites[0][1] == speechWrites[1][1] and speechWrites[-1][1] > speechWrites[0][1],
+		str([p for _, p in speechWrites]),
+	)
+	check("and NVDA hears only its own index mark", recorder.indexes() == [83], str(recorder.events))
+
+	# A run starts playing once the preroll is made.
+	worker = synth._worker
+	firstFeed = []
+	playerFeed = player.feed
+
+	def feedNoting(data, size=None, onDone=None):
+		if not firstFeed:
+			firstFeed.append(synth._unit.position())
+		return playerFeed(data, size, onDone=onDone)
+
+	before = synth._unit.position()
+	player.feed = feedNoting
+	ok, audio, _ = say(["One two three.", IndexCommand(84)])
+	del player.feed
+	check(
+		"a run of speech starts playing once 120 ms of it are made",
+		ok and firstFeed and firstFeed[0] - before >= driver.PREROLL_START,
+		f"{(firstFeed[0] - before) * 1000 // SR if firstFeed else None} ms",
+	)
+	render = synth._unit.render
+	synth._unit.render = lambda frames: (time.sleep(0.07), render(frames))[1]
+	ok, audio, _ = say(["One two three four five.", IndexCommand(85)], timeout=60)
+	del synth._unit.render
+	grown = worker.preroll
+	check(
+		"falling behind real time makes it hold back more from then on, up to half a second, and says so in the log",
+		ok
+		and driver.PREROLL_START < grown <= driver.PREROLL_MAX
+		and any("behind real time" in r[1] for r in log.records),
+		f"{grown * 1000 // SR} ms",
+	)
+	worker.preroll = driver.PREROLL_START
 
 	# Embedded commands, which also show that only NVDA's index marks are reported.
 	synth.embeddedCommands = True

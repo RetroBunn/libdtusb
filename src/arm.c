@@ -10,7 +10,10 @@
 #include <string.h>
 #include <stdio.h>
 
-#if defined(__GNUC__)
+/* GCC and Clang, clang-cl included (which does not define __GNUC__): measured,
+ * the 32-bit DLL built with GCC or clang-cl runs the emulator a third faster
+ * than with MSVC, whose own inlining hint (__forceinline) made no difference. */
+#if defined(__GNUC__) || defined(__clang__)
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define INLINE static inline __attribute__((always_inline))

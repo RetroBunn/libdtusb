@@ -10,8 +10,10 @@ Usage:
 
 By default the 64-bit DLL is build/dtusb.dll (the MinGW build, which runs the
 emulator fastest and needs only DLLs that come with Windows), the 32-bit one
-build32/Release/dtusb.dll (the 32-bit Visual Studio build, which links its C
-runtime statically), and the add-on is written to build/.
+build32/dtusb.dll (the 32-bit MinGW build the README describes, which runs
+the emulator a third faster than Visual Studio's compiler and also needs
+only DLLs that come with Windows), else build32/Release/dtusb.dll (a Visual
+Studio build), and the add-on is written to build/.
 """
 
 import argparse
@@ -30,6 +32,11 @@ X64 = 0x8664
 X86 = 0x14C
 
 
+def defaultDll32():
+	ninja = os.path.join(ROOT, "build32", "dtusb.dll")
+	return ninja if os.path.isfile(ninja) else os.path.join(ROOT, "build32", "Release", "dtusb.dll")
+
+
 def machine(path):
 	with open(path, "rb") as f:
 		head = f.read(4096)
@@ -46,7 +53,7 @@ def main():
 	parser.add_argument("--dll", default=os.path.join(ROOT, "build", "dtusb.dll"), help="64-bit dtusb.dll")
 	parser.add_argument(
 		"--dll32",
-		default=os.path.join(ROOT, "build32", "Release", "dtusb.dll"),
+		default=defaultDll32(),
 		help="32-bit dtusb.dll",
 	)
 	parser.add_argument("--out", default=os.path.join(ROOT, "build"))

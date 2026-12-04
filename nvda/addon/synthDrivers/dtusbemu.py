@@ -23,6 +23,7 @@ import collections
 import math
 import os
 import threading
+import time
 import unicodedata
 from collections import OrderedDict
 
@@ -75,6 +76,32 @@ MAX_HELD = SAMPLE_RATE // 2
 SYNC_BASE = 32000
 SYNC_COUNT = 700
 SYNC_TIMEOUT = 10 * SAMPLE_RATE
+#: Long text goes to the unit a piece at a time, one piece ahead of the one
+#: being spoken (see _clauses). Given a whole paragraph, the firmware
+#: analyses all of it as speech starts, and meanwhile the emulator makes
+#: sound barely faster than real time on a fast PC, and slower on an older
+#: one, where the speech breaks up. Fed this way, it analyses each piece
+#: while the one before is spoken, and the sound is the same, sample for
+#: sample (measured). Each piece ends with a private index mark, which tells
+#: the audio thread that the unit has reached it.
+PACE_BASE = 31000
+PACE_COUNT = 1000
+#: Shorter clauses are joined, so that a list of single words does not become
+#: a piece and a mark per word. Not more: the longer the pieces, the more the
+#: firmware analyses at a time, and joining clauses up to 40 characters
+#: brought back breaks on a slow PC (measured). One piece ahead keeps the unit
+#: from running out of text even with a piece per word, at 600 words a
+#: minute; and as the next piece is written before any more sound is made,
+#: when it reaches the unit, in the unit's own time, does not depend on the
+#: PC's speed.
+MIN_PIECE = 20
+#: A run of speech starts playing once this much of it is made, most of it
+#: the unit's own leading silence: as speech starts, the firmware is at its
+#: busiest, and a player started with the first sound runs dry. 120 ms, and
+#: more, up to half a second, once playback is seen to fall behind real time
+#: (see _Worker._finish), as with the SAPI voices.
+PREROLL_START = SAMPLE_RATE * 12 // 100
+PREROLL_MAX = SAMPLE_RATE // 2
 
 #: [:rate n] accepts 75 to 600 words per minute; 180 is the unit's default.
 MIN_WPM = 75
@@ -238,6 +265,40 @@ def _isSilent(pcm: bytes) -> bool:
 	return not samples or (max(samples) <= SILENCE and min(samples) >= -SILENCE)
 
 
+_CLAUSE_ENDS = frozenset(b",;:.?!")
+
+
+def _clauses(data: bytes, minimum: int = MIN_PIECE) -> list[bytes]:
+	"""data cut into pieces after clause punctuation (, ; : . ? !) followed
+	by a space, never inside a [:command] or [phonemes]. A piece has at least
+	minimum characters of text, shorter clauses being joined to what follows;
+	the last piece has the rest."""
+	pieces = []
+	start = 0
+	depth = 0
+	text = 0
+	i = 0
+	end = len(data)
+	while i < end:
+		c = data[i]
+		if c == 0x5B:  # [
+			depth += 1
+		elif c == 0x5D:  # ]
+			depth = max(0, depth - 1)
+		elif depth == 0:
+			text += 1
+			if c in _CLAUSE_ENDS and text >= minimum and i + 1 < end and data[i + 1] == 0x20:
+				i += 2  # the space goes with the piece
+				pieces.append(data[start:i])
+				start = i
+				text = 0
+				continue
+		i += 1
+	if start < end or not pieces:
+		pieces.append(data[start:])
+	return pieces
+
+
 class _Worker:
 	"""The audio thread."""
 
@@ -249,7 +310,7 @@ class _Worker:
 		self._events = events
 		self.cond = threading.Condition()
 		# Shared with the main thread, under cond.
-		#: ("speech", bytes), ("switch", slot), or ("test", bytes): speech
+		#: ("speech", bytes, pace mark), ("switch", slot), or ("test", bytes): speech
 		#: NVDA does not know of (the voice manager's Test), whose end is not
 		#: reported.
 		self.queue = collections.deque()
@@ -265,6 +326,19 @@ class _Worker:
 		# The audio thread's own.
 		self._held: list[tuple[bytes, list[int]]] = []
 		self._heldFrames = 0
+		#: Whether what is held has sound in it: the start of a run, held for the
+		#: preroll.
+		self._heldSound = False
+		#: Samples made before a run of speech starts playing (PREROLL_START).
+		self.preroll = PREROLL_START
+		#: When the run's first sound was fed, how much has been fed since
+		#: (seconds), and how long the player has been left without sound.
+		self._flowStart: float | None = None
+		self._queued = 0.0
+		self._behind = 0.0
+		#: The private marks ending the pieces written and not yet reached, in
+		#: order (see PACE_BASE).
+		self._pace: list[int] = []
 		#: NVDA indexes reached where no audio was kept, waiting for the next audio.
 		self._carry: list[int] = []
 		self._fed = False
@@ -317,13 +391,21 @@ class _Worker:
 			with self.cond:
 				if gen != self.gen or self.stopRequested or not self.queue or self._stopAfterSync:
 					return
-				kind, value = self.queue[0]
+				item = self.queue[0]
+				kind, value = item[0], item[1]
 				if kind == "switch":
 					# Ctrl-A l restarts the unit at once, cutting off whatever it is
 					# saying, so a switch waits until the text before it is spoken.
 					if self._syncId is not None or self._unit.busy():
 						return
 					self.unitSlot = value
+				elif kind == "speech" and len(self._pace) > 1:
+					# One piece ahead of the one being spoken is enough (see
+					# PACE_BASE). If the unit has gone quiet even so, a mark was
+					# missed: send on rather than stop.
+					if self._syncId is not None or self._unit.busy():
+						return
+					self._pace.clear()
 				self.queue.popleft()
 			if kind == "switch":
 				self._startSwitch(value)
@@ -331,6 +413,7 @@ class _Worker:
 				self._unit.write(value)
 				if kind == "speech":
 					self._spoke = True
+					self._pace.append(item[2])
 
 	def _startSwitch(self, slot: int):
 		"""Restart the unit into another module. The restart resets the speech
@@ -339,6 +422,7 @@ class _Worker:
 		until the new module runs."""
 		self._syncCounter = (self._syncCounter + 1) % SYNC_COUNT
 		syncId = SYNC_BASE + self._syncCounter
+		self._pace.clear()
 		self._unit.write(
 			b"\x01l%d" % (slot - 1)
 			+ self._synth._settingsCommand()
@@ -356,6 +440,9 @@ class _Worker:
 	def _stopSpeech(self):
 		self._held = []
 		self._heldFrames = 0
+		self._heldSound = False
+		self._flowStart = None
+		self._behind = 0.0
 		self._carry = []
 		self._spoke = False
 		self._fed = False
@@ -370,6 +457,8 @@ class _Worker:
 
 	def _stopUnit(self):
 		self._unit.stop()
+		# Everything written and not yet spoken is gone, with its marks.
+		self._pace.clear()
 		# The unit stops within a few samples of receiving Ctrl-C; drop those.
 		for _ in range(TAIL_BLOCKS):
 			if _isSilent(self._unit.render(TAIL_BLOCK)):
@@ -383,6 +472,11 @@ class _Worker:
 		del self._events[:]
 		pcm = self._unit.render(CHUNK)
 		events = list(self._events)
+		if self._pace:
+			for index, _ in events:
+				if index in self._pace:
+					# The marks come in order: any before it were passed too.
+					del self._pace[: self._pace.index(index) + 1]
 		# The end of a module switch is noted even if the audio is then
 		# dropped by a cancel, or the switch would seem never to finish.
 		cut = 0
@@ -412,10 +506,14 @@ class _Worker:
 		pieces = self._split(pcm, start + cut, indexes)
 		if not pieces:
 			return
-		if _isSilent(pcm):
+		silent = _isSilent(pcm)
+		if silent or not self._fed:
+			# Silence waits for the sound after it; the start of a run, for the
+			# preroll.
 			self._held.extend(pieces)
 			self._heldFrames += len(pcm) // 2
-			if self._heldFrames >= MAX_HELD:
+			self._heldSound = self._heldSound or not silent
+			if self._heldFrames >= MAX_HELD or (self._heldSound and self._heldFrames >= self.preroll):
 				self._feedHeld(gen)
 			return
 		if not self._feedHeld(gen):
@@ -451,6 +549,7 @@ class _Worker:
 		held = self._held
 		self._held = []
 		self._heldFrames = 0
+		self._heldSound = False
 		for piece, pieceIndexes in held:
 			if not self._feed(gen, piece, pieceIndexes):
 				return False
@@ -469,6 +568,15 @@ class _Worker:
 					for index in indexes:
 						synthIndexReached.notify(synth=synth, index=index)
 
+		now = time.perf_counter()
+		if self._flowStart is None:
+			self._flowStart = now
+			self._queued = 0.0
+		elif now - self._flowStart > self._queued:
+			# A player playing since the first sound has run out here.
+			self._behind += now - self._flowStart - self._queued
+			self._queued = now - self._flowStart
+		self._queued += len(pcm) / 2 / SAMPLE_RATE
 		self._player.feed(pcm, onDone=onDone)
 		self._fed = True
 		with self.cond:
@@ -480,8 +588,11 @@ class _Worker:
 		return True
 
 	def _finish(self, gen: int):
-		"""The unit has gone quiet: drop its trailing silence, wait for the
-		player, then report the indexes in that silence and the end of speech."""
+		"""The unit has gone quiet: play what is held of a run too short for
+		the preroll, drop the unit's trailing silence, wait for the player,
+		then report the indexes in that silence and the end of speech."""
+		if self._heldSound:
+			self._feedHeld(gen)
 		indexes = self._carry + [i for _, pieceIndexes in self._held for i in pieceIndexes]
 		self._carry = []
 		self._held = []
@@ -489,6 +600,9 @@ class _Worker:
 		if self._fed:
 			self._player.idle()
 			self._fed = False
+		behind = self._behind
+		self._flowStart = None
+		self._behind = 0.0
 		spoke = self._spoke
 		self._spoke = False
 		with self.cond:
@@ -496,6 +610,13 @@ class _Worker:
 			more = bool(self.queue)
 		if not current:
 			return
+		if behind > 0.002 and self.preroll < PREROLL_MAX:
+			# Fell behind real time even so: hold back more from now on.
+			self.preroll = min(PREROLL_MAX, self.preroll + round((behind + 0.05) * SAMPLE_RATE))
+			log.info(
+				f"dtusbemu: fell {behind * 1000:.0f} ms behind real time; from now on "
+				f"{self.preroll * 1000 // SAMPLE_RATE} ms of each utterance are made before it plays",
+			)
 		for index in indexes:
 			synthIndexReached.notify(synth=self._synth, index=index)
 		if spoke and not more:
@@ -602,6 +723,7 @@ class SynthDriver(SynthDriver):
 		self._needSettings = True
 		#: Spelling or prosody changed inside an utterance since the last cancel.
 		self._inlineChanges = False
+		self._paceCounter = 0
 		events = []
 		# Starting the unit runs it, on NVDA's own thread: at full speed for
 		# that, and the choice back to Windows afterwards.
@@ -699,7 +821,7 @@ class SynthDriver(SynthDriver):
 			if want == slot:
 				return
 			if buffer:
-				items.append(("speech", bytes(buffer) + b"\x0b"))
+				items.extend(self._speechItems(bytes(buffer) + b"\x0b"))
 				buffer = bytearray()
 			items.append(("switch", want))
 			slot = want
@@ -745,7 +867,7 @@ class SynthDriver(SynthDriver):
 				log.debugWarning(f"dtusbemu: unsupported speech item {item!r}")
 		# Ctrl-K: speak now rather than wait for the end of a clause.
 		buffer += b"\x0b"
-		items.append(("speech", bytes(buffer)))
+		items.extend(self._speechItems(bytes(buffer)))
 		self._streamSlot = slot
 		if inline:
 			self._inlineChanges = True
@@ -754,6 +876,20 @@ class SynthDriver(SynthDriver):
 			# for good: the settings go out again before the next speech.
 			self._needSettings = True
 		self._worker.enqueue(items, indexes)
+
+	def _speechItems(self, data: bytes) -> list:
+		"""data, which ends with Ctrl-K, as items for the audio thread: a
+		piece at a time, each ending with its private mark (see PACE_BASE)."""
+		pieces = _clauses(data[:-1])
+		items = []
+		for number, piece in enumerate(pieces):
+			self._paceCounter = (self._paceCounter + 1) % PACE_COUNT
+			mark = PACE_BASE + self._paceCounter
+			piece += b"[:index mark %d]" % mark
+			if number == len(pieces) - 1:
+				piece += b"\x0b"
+			items.append(("speech", piece, mark))
+		return items
 
 	def cancel(self):
 		worker = self._worker
