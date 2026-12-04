@@ -91,6 +91,7 @@ Plain DECtalk text and `[:commands]`, as on a DECtalk Express. Text is held unti
 | `[:version]` | spoken version string |
 | Ctrl-C | stop speech, flush buffers (see below: one is not always enough) |
 | Ctrl-K | speak buffered text now |
+| `[:flush]` | discard everything before it, as Ctrl-C does, then go on (see "The speech engine") |
 | Ctrl-N | pause; replies with the last index reached |
 | Ctrl-O | resume |
 
@@ -147,17 +148,22 @@ Other commands, as measured on the emulated unit:
 
 ## The speech engine
 
-The speech modules run DECtalk, the text-to-speech engine Digital Equipment Corporation developed and Fonix later owned. `VERS.H` in the firmware update gives the engine version as `0x463C`, DECtalk 4.63. Two sets of DECtalk source code show how the modules were made: "Ad 2", an advanced-development beta of DECtalk 5.0 from 2003–04, which one of DECtalk's original developers shared on the DECtalk mailing list in 2015, and the source of DECtalk 4.63, which a former Fonix employee shared in 2022. They are the sources the DECtalk community's revival project, [dectalk/dectalk](https://github.com/dectalk/dectalk), is built from. Nothing from either is included with libdtusb; what follows compares them with the firmware, and with what the emulated unit does.
+The speech modules run DECtalk, the text-to-speech engine Digital Equipment Corporation developed and Fonix later owned. `VERS.H` in the firmware update gives the engine version as `0x463C`, DECtalk 4.63. Three sets of DECtalk source code show how the modules were made: "Ad 2", an advanced-development beta of DECtalk 5.0 from 2003–04, which one of DECtalk's original developers shared on the DECtalk mailing list in 2015; the source of DECtalk 4.63, which a former Fonix employee shared in 2022; and, from the same 2022 release, a beta of DECtalk 5.1, which became FonixTalk, with a copy of the 4.64 Klatt engine beside its own. They are the sources the DECtalk community's revival project, [dectalk/dectalk](https://github.com/dectalk/dectalk), is built from. Nothing from any of them is included with libdtusb; what follows compares them with the firmware, and with what the emulated unit does.
 
 ### A build for Access Solutions
 
-The 4.63 source has an `ACCESS_SOLUTIONS` build switch. With it, the engine starts with citation mode and reading mode on (`MODE_CITATION | MODE_READING`), and US English takes its speakers from a file of its own, `P_us_vdf1mikeC.h`, rather than the standard one.
+The 4.63 source has an `ACCESS_SOLUTIONS` build switch. With it, the engine starts with citation mode and reading mode on (`MODE_CITATION | MODE_READING`), and US English takes its speakers from a file of its own, `P_us_vdf1mikeC.h`, rather than the standard one. The 5.1 source's shared settings (`dectalkf.h`) add that the switch turns off HLSyn and turns on embedded index marks and the complete dictionary.
 
-The US module's speaker tables (below) are that file: of the 667 values it gives the nine speakers in both tables, all but 20 are the same in the firmware. Of those 20, 16 are output gains, which that source compiles in only with `FP_VTM` and the firmware does not have, and 4 are Paul's smoothness and `NF`, in both tables. The firmware's speaker records are also shorter than that source's (38 values, against 50). So the firmware was built from a slightly different revision of 4.63 than the one that survives.
+The switch also changes two things a host can see, both confirmed on the emulated unit:
+
+* **`[:flush]`.** Only this build, and the old MS-DOS one, have the command. On the unit it discards everything queued before it, as Ctrl-C does, and the text after it is spoken as usual. Two sentences with index marks around each, with `[:flush]` between them: the first sentence and its marks never come, and the second is spoken, with its marks at the right times.
+* **A shorter pause when `[:sync]` forces out text that ends at a comma.** The comma's pause is shortened while that text is spoken: on the emulated unit, by about 50 ms, from 0.16–0.20 s to 0.11–0.15 s. The source does the same for Ctrl-K, but on the unit Ctrl-K leaves the pause as it is.
+
+The US module's speaker tables (below) are that file: of the 667 values it gives the nine speakers in both tables, all but 20 are the same in the firmware. Of those 20, 16 are output gains, which that source compiles in only with `FP_VTM` and the firmware does not have, and 4 are Paul's smoothness and `NF`, in both tables. The 5.1 source's copy of the file, beside its 4.64 engine, is the same as 4.63's. The firmware's speaker records are also shorter than either source's (38 values, against 50 and 80). So the firmware was built from a slightly different revision than the ones that survive.
 
 ### Klatt, not HLSyn
 
-DECtalk 5.0 brought a pseudo-articulatory voice model, HLSyn, based on work by Ken Stevens and colleagues at Sensimetrics; earlier versions use the Klatt formant model. The firmware's speaker records carry HLSyn's fields, from Ad 2's record layout, and `[:dv]` accepts their names (`ago`, `agvo`, `aguo`, `chink`, `oq`), but they do nothing. On the emulated unit, Paul's speech is identical whatever those five are set to, even at extremes such as `[:dv ago 2000]` or `[:dv chink 60]`, apart from starting a few samples later because a longer command takes longer to arrive; every Klatt parameter tried (`br`, `lx`, `ri`, `gv`, `pr`) changes it. The DECtalk USB synthesizes with the Klatt model.
+DECtalk 5.0 brought a pseudo-articulatory voice model, HLSyn, based on work by Ken Stevens and colleagues at Sensimetrics; earlier versions use the Klatt formant model. The firmware's speaker records carry HLSyn's fields, from Ad 2's record layout, and `[:dv]` accepts their names (`ago`, `agvo`, `aguo`, `chink`, `oq`), but they do nothing. On the emulated unit, Paul's speech is identical whatever those five are set to, even at extremes such as `[:dv ago 2000]` or `[:dv chink 60]`, apart from starting a few samples later because a longer command takes longer to arrive; every Klatt parameter tried (`br`, `lx`, `ri`, `gv`, `pr`) changes it. The DECtalk USB synthesizes with the Klatt model, and the 5.1 source says why: for the Access Solutions build, its shared settings undo HLSyn (`#undef HLSYN`).
 
 ### Reading mode
 
