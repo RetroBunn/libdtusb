@@ -44,7 +44,17 @@ from speech.commands import (
 )
 from synthDriverHandler import SynthDriver, VoiceInfo, synthDoneSpeaking, synthIndexReached
 
-from ._dtusbemu import DEFAULT_SPEAKER, MODULES, SPEAKERS, SYNTH_NAME, US_ENGLISH, compat, firmware, firmwareUi
+from ._dtusbemu import (
+	DEFAULT_SPEAKER,
+	MODULES,
+	SPEAKERS,
+	SYNTH_NAME,
+	US_ENGLISH,
+	compat,
+	customVoices,
+	firmware,
+	firmwareUi,
+)
 from ._dtusbemu.unit import DLL_PATH, SAMPLE_RATE, Unit, fullSpeed
 
 addonHandler.initTranslation()
@@ -239,7 +249,9 @@ class _Worker:
 		self._events = events
 		self.cond = threading.Condition()
 		# Shared with the main thread, under cond.
-		#: ("speech", bytes), ("config", bytes) or ("switch", slot)
+		#: ("speech", bytes), ("switch", slot), or ("test", bytes): speech
+		#: NVDA does not know of (the voice manager's Test), whose end is not
+		#: reported.
 		self.queue = collections.deque()
 		#: Incremented by every cancel: work from an older generation is dropped.
 		self.gen = 0
@@ -496,7 +508,8 @@ class SynthDriver(SynthDriver):
 
 	supportedSettings = (
 		# Language before Voice, as NVDA orders them. The voices are the
-		# DECtalk speakers, the same in every language.
+		# DECtalk speakers and the custom voices made from them, the same in
+		# every language.
 		_languageSetting(),
 		SynthDriver.VoiceSetting(),
 		SynthDriver.RateSetting(),
@@ -566,7 +579,11 @@ class SynthDriver(SynthDriver):
 
 	def _start(self, installed: dict[int, str]):
 		self._installed = installed
-		self._speaker = DEFAULT_SPEAKER
+		#: The custom voices, by ID (see customVoices).
+		self._custom = self._loadCustomVoices()
+		#: The voice in NVDA's Voice box: a speaker, or one of the custom voices.
+		#: Replaced whole, never changed, as the audio thread reads it too.
+		self._current = customVoices.speakerVoice(DEFAULT_SPEAKER)
 		self._rate = round((DEFAULT_WPM - MIN_WPM) * 100 / (MAX_WPM - MIN_WPM))
 		#: The average pitch (Hz) and pitch range (%) chosen with the sliders,
 		#: or None while a slider is at the speaker's own: then each language
@@ -759,20 +776,25 @@ class SynthDriver(SynthDriver):
 
 	# Commands
 
-	def _settingsCommand(self) -> bytes:
-		"""Every speech setting. The speaker command sets the whole of the
-		speaker's own voice, in whichever module is running; [:dv] then sets
-		the average pitch and pitch range only where the sliders have moved
-		from the speaker's own."""
+	def _settingsCommand(self, voice: customVoices.CustomVoice | None = None) -> bytes:
+		"""Every speech setting, for the voice in use, or for voice (one being
+		tried in the voice manager, without the sliders' pitch and range). The
+		speaker command sets the whole of the speaker's own voice, in
+		whichever module is running; a custom voice's [:dv] then changes what
+		it changes, and the sliders' [:dv] sets the average pitch and pitch
+		range only where they have moved from the voice's own."""
 		shape = b""
-		if self._averagePitch is not None:
-			shape += b" ap %d" % self._averagePitch
-		if self._pitchRange is not None:
-			shape += b" pr %d" % self._pitchRange
+		if voice is None:
+			voice = self._current
+			if self._averagePitch is not None:
+				shape += b" ap %d" % self._averagePitch
+			if self._pitchRange is not None:
+				shape += b" pr %d" % self._pitchRange
 		return (
 			b"[:phoneme arpabet speak on][:mode spell off]"
 			+ (b"[:mode reading on]" if self._classicVoices else b"[:mode reading off]")
-			+ b"[:%s]" % SPEAKERS[self._speaker].code
+			+ b"[:%s]" % SPEAKERS[voice.base].code
+			+ customVoices.dvCommand(voice.params)
 			+ (b"[:dv%s]" % shape if shape else b"")
 			+ b"[:rate %d][:vol att %d]" % (_wordsPerMinute(self._rate), _attenuation(self._volume))
 		)
@@ -780,11 +802,11 @@ class SynthDriver(SynthDriver):
 	def _inlinePitchCommand(self, slot: int, command: PitchCommand) -> bytes:
 		"""[:dv ap] for NVDA's pitch command in the stream running module slot,
 		such as the raised pitch of a capital letter. Back at the configured
-		pitch, it is the exact one, which may be the speaker's own in slot."""
+		pitch, it is the exact one, which may be the voice's own in slot."""
 		if getattr(command, "isDefault", False) or command.newValue == self._get_pitch():
 			averagePitch = self._averagePitch
 			if averagePitch is None:
-				averagePitch = SPEAKERS[self._speaker].defaults(slot)[0]
+				averagePitch = self._ownPitch(slot)[0]
 		else:
 			averagePitch = _pitchFromPercent(command.newValue)
 		return b"[:dv ap %d]" % averagePitch
@@ -827,8 +849,8 @@ class SynthDriver(SynthDriver):
 			log.debugWarning(f"dtusbemu: no installed speech module {language!r}")
 			return
 		# The switch itself happens before the next speech (see speak). The
-		# sliders keep their values; at the speaker's own, that is the
-		# speaker's own in the new language too.
+		# sliders keep their values; at the voice's own, that is the voice's
+		# own in the new language too.
 		self._slot = slot
 
 	def _get_availableDtulanguages(self):
@@ -846,15 +868,21 @@ class SynthDriver(SynthDriver):
 		return {MODULES[slot].language for slot in self._installed}
 
 	def _get_voice(self) -> str:
-		return self._speaker
+		return self._current.id
 
 	def _set_voice(self, voice: str):
-		if voice not in SPEAKERS:
+		if voice in SPEAKERS:
+			chosen = customVoices.speakerVoice(voice)
+		elif voice in self._custom:
+			chosen = self._custom[voice]
+		else:
 			# NVDA then keeps the voice it has (synthDriverHandler.loadSettings).
-			raise ValueError(f"No DECtalk speaker {voice!r}")
-		if voice == self._speaker:
-			return
-		self._speaker = voice
+			raise ValueError(f"No DECtalk speaker or custom voice {voice!r}")
+		if chosen != self._current:
+			self._useVoice(chosen)
+
+	def _useVoice(self, voice: customVoices.CustomVoice):
+		self._current = voice
 		# Each voice comes with its own pitch and pitch range: the sliders go
 		# to them.
 		self._averagePitch = None
@@ -862,12 +890,65 @@ class SynthDriver(SynthDriver):
 		self._needSettings = True
 
 	def _getAvailableVoices(self):
-		return OrderedDict((s.id, VoiceInfo(s.id, s.name)) for s in SPEAKERS.values())
+		# The speakers in DECtalk's order, then the custom voices by name.
+		voices = OrderedDict((s.id, VoiceInfo(s.id, s.name)) for s in SPEAKERS.values())
+		for voice in sorted(self._custom.values(), key=lambda v: v.name.casefold()):
+			voices[voice.id] = VoiceInfo(voice.id, voice.name)
+		return voices
 
-	def _ownPitch(self) -> tuple[int, int]:
-		"""The speaker's own average pitch and pitch range, in the language
-		chosen in the Language box."""
-		return SPEAKERS[self._speaker].defaults(self._slot)
+	def _loadCustomVoices(self) -> dict[str, customVoices.CustomVoice]:
+		try:
+			return {v.id: v for v in customVoices.load()}
+		except Exception:
+			log.error("dtusbemu: cannot load the custom voices", exc_info=True)
+			return {}
+
+	def reloadCustomVoices(self):
+		"""Read the custom voices again, after the voice manager changed them.
+		The voice in use, if changed, is used as it now is (with the sliders
+		at its own, as when a voice is chosen, unless only its name changed);
+		if deleted, it gives way to the speaker it was based on."""
+		self._custom = self._loadCustomVoices()
+		try:
+			# NVDA keeps the list of voices it was given until this goes.
+			del self._availableVoices
+		except AttributeError:
+			pass
+		current = self._current
+		if current.id in SPEAKERS:
+			return
+		updated = self._custom.get(current.id)
+		if updated is None:
+			self._useVoice(customVoices.speakerVoice(current.base))
+		elif (updated.base, updated.params) != (current.base, current.params):
+			self._useVoice(updated)
+		else:
+			self._current = updated
+
+	def testVoice(self, base: str, params, text: str):
+		"""Speak text in a voice being made in the voice manager: the speaker
+		base with params changed (as customVoices.clean takes them), in the
+		language of the Language box, at the rate and volume set. NVDA is not
+		told of this speech, so the caller cancels NVDA's first. The voice in
+		use is sent again before the next speech."""
+		self.cancel()
+		trial = customVoices.CustomVoice("", "", base, customVoices.clean(params))
+		items = []
+		if self._streamSlot != self._slot:
+			items.append(("switch", self._slot))
+			self._streamSlot = self._slot
+		items.append(("test", self._settingsCommand(trial) + _encodeText(text) + b"\x0b"))
+		self._needSettings = True
+		self._worker.enqueue(items)
+
+	def _ownPitch(self, slot: int | None = None) -> tuple[int, int]:
+		"""The voice's own average pitch and pitch range, in the module in
+		slot, by default the Language box's: a custom voice's where it sets
+		them, else its speaker's."""
+		voice = self._current
+		averagePitch, pitchRange = SPEAKERS[voice.base].defaults(self._slot if slot is None else slot)
+		params = dict(voice.params)
+		return params.get("ap", averagePitch), params.get("pr", pitchRange)
 
 	def _get_rate(self) -> int:
 		return self._rate

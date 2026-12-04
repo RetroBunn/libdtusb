@@ -14,6 +14,7 @@ played.wav in the test folder, to listen to.
 import argparse
 import importlib
 import importlib.util
+import json
 import math
 import os
 import shutil
@@ -204,6 +205,15 @@ def checkCompat():
 		gui.isInMessageBox = False
 		check("an open message box is seen in gui.isInMessageBox", open_ and not compat.isMessageBoxOpen())
 		check("a settings panel's description is 544 wide", compat.panelDescriptionWidth() == 544)
+		check(
+			"NVDA's configuration folder is appArgs.configPath",
+			compat.configDir() == sys.modules["globalVars"].appArgs.configPath,
+		)
+		sys.modules["NVDAState"] = types.SimpleNamespace(WritePaths=types.SimpleNamespace(configDir="C:\\later"))
+		try:
+			check("and NVDAState.WritePaths.configDir where NVDA has it", compat.configDir() == "C:\\later")
+		finally:
+			del sys.modules["NVDAState"]
 
 		# NVDA 2025.1 and later: gui.message.MessageDialog.
 		message = types.ModuleType("gui.message")
@@ -253,6 +263,137 @@ def checkCompat():
 				sys.modules.pop(name, None)
 			else:
 				sys.modules[name] = module
+
+
+def checkCustomVoiceModel(customVoices, speakers, firmwareFolder, configPath, log):
+	"""customVoices without the driver: its parameters against the firmware,
+	the speakers' own values read from it, the voices file and .dtv files."""
+	modules = ["DTUUSENG.BIN", "DTUUKENG.BIN", "DTUCSPAN.BIN", "DTULSPAN.BIN", "DTUFRNCH.BIN", "DTUGERMN.BIN"]
+	limits = {p.name: (p.minimum, p.maximum) for p in customVoices.PARAMETERS}
+	differing = []
+	for name in modules:
+		with open(os.path.join(firmwareFolder, name), "rb") as f:
+			if customVoices.firmwareLimits(f.read()) != limits:
+				differing.append(name)
+	check("the voice parameters' limits are the firmware's own, in all six modules", not differing, str(differing))
+	check(
+		"there are 30, none of them one the unit ignores (bf, the HLSyn ones) or does not know (lo)",
+		len(limits) == 30 and not {"bf", "ago", "agvo", "aguo", "chink", "oq", "lo", "save"} & set(limits),
+	)
+
+	us = customVoices.speakerDefinitions(os.path.join(firmwareFolder, "DTUUSENG.BIN"), 1)
+	paul = us and us["paul"]
+	check(
+		"the speakers' own values are read from the module's speaker table (Paul: male, 122 Hz, head size 100, f4 3300, loudness 70)",
+		us is not None
+		and list(us) == list(speakers)
+		and (paul["sx"], paul["ap"], paul["hs"], paul["f4"], paul["g5"]) == (1, 122, 100, 3300, 70),
+		str(paul),
+	)
+	check("a value outside what [:dv] takes is given at its limit (Ursula's hat rise: 1 Hz, so 2)", us["ursula"]["hr"] == 2)
+	french = customVoices.speakerDefinitions(os.path.join(firmwareFolder, "DTUFRNCH.BIN"), 5)
+	check(
+		"the other modules share another table (Kit: 285 Hz and 120% in French and German)",
+		french is not None
+		and (french["kit"]["ap"], french["kit"]["pr"]) == (285, 120)
+		and french == customVoices.speakerDefinitions(os.path.join(firmwareFolder, "DTUGERMN.BIN"), 6),
+	)
+	check(
+		"a module read as another language's is not taken for that language's table",
+		customVoices.speakerDefinitions(os.path.join(firmwareFolder, "DTUFRNCH.BIN"), 1) is None,
+	)
+
+	cleaned = customVoices.clean({"hs": 300, "lo": 50, "bf": 30, "ago": 100, "zz": 5, "AP": "140", "pr": 99.6, "sx": True, "ri": "x"})
+	check(
+		"a voice keeps only parameters the unit knows, under their [:dv] names, within their limits, in order",
+		cleaned == (("ap", 140), ("pr", 100), ("hs", 145), ("g5", 50)),
+		str(cleaned),
+	)
+	check(
+		"and they are sent in one [:dv]",
+		customVoices.dvCommand(cleaned) == b"[:dv ap 140 pr 100 hs 145 g5 50]" and customVoices.dvCommand(()) == b"",
+	)
+	check("a voice keeps what differs from its speaker's own", customVoices.changes(dict(paul, hs=115), paul) == (("hs", 115),))
+	check(
+		"and what it kept before and still has, though that is the speaker's own in the language shown",
+		customVoices.changes(dict(paul), paul, kept={"ap": 122, "hs": 120}) == (("ap", 122),),
+	)
+
+	path = customVoices.filePath()
+	check(
+		"the voices are kept in NVDA's configuration folder, and there are none at first",
+		os.path.dirname(path) == configPath and not os.path.exists(path) and customVoices.load() == [],
+	)
+	voices = [
+		customVoices.CustomVoice("custom-0000000a", "Deep Paul", "paul", (("ap", 100), ("hs", 115))),
+		customVoices.CustomVoice("custom-0000000b", "Caf\u00e9 Kit", "kit", ()),
+	]
+	customVoices.save(voices)
+	check("saved and loaded, voices are as they were, a name with an accent too", customVoices.load() == voices)
+	with open(path, "w", encoding="utf-8") as f:
+		json.dump(
+			{
+				"voices": [
+					{"id": "custom-1", "name": "  Spaced   out  ", "base": "Huge Harry", "params": {"hs": 120, "bf": 20}},
+					{"id": "custom-2", "name": "", "base": "paul"},
+					{"id": "custom-3", "name": "No speaker", "base": "chris"},
+					{"name": "No ID", "base": "paul"},
+					"not a voice",
+					{"id": "custom-1", "name": "The same ID", "base": "paul"},
+				],
+			},
+			f,
+		)
+	loaded = customVoices.load()
+	check(
+		"a voice the file does not describe fully is left out, and a speaker may be named as DEC named it",
+		loaded == [customVoices.CustomVoice("custom-1", "Spaced out", "harry", (("hs", 120),))],
+		str(loaded),
+	)
+	with open(path, "w", encoding="utf-8") as f:
+		f.write("{not JSON")
+	check(
+		"a file that cannot be read is set aside, so that saving does not overwrite it",
+		customVoices.load() == []
+		and not os.path.exists(path)
+		and os.path.exists(os.path.join(configPath, "dtusbemu-voices.damaged.json")),
+	)
+	# Expected: the damaged file is logged as an error.
+	log.records[:] = [r for r in log.records if "cannot be read" not in r[1]]
+
+	dtv = os.path.join(configPath, "Deep Paul.dtv")
+	customVoices.writeDtv(dtv, "Deep Paul", "paul", dict(paul, ap=100, hs=115))
+	with open(dtv, encoding="utf-8") as f:
+		data = json.load(f)
+	check(
+		"a voice is exported as a .dtv file with every parameter",
+		(data["format"], data["version"], data["name"], data["base"], len(data["params"]), data["params"]["hs"])
+		== ("dectalk-voice", 1, "Deep Paul", "paul", 30, 115),
+		str(data)[:200],
+	)
+	check("and imported as it was", customVoices.readDtv(dtv) == ("Deep Paul", "paul", dict(paul, ap=100, hs=115)))
+	other = os.path.join(configPath, "From elsewhere.dtv")
+	with open(other, "w", encoding="utf-8") as f:
+		json.dump({"format": "dectalk-voice", "version": 1, "base": "Huge Harry", "params": {"ap": 90, "lo": 60, "bf": 10}}, f)
+	check(
+		"a .dtv file may name its speaker as DEC did, give only some parameters, lo for g5, and no name",
+		customVoices.readDtv(other) == ("From elsewhere", "harry", {"ap": 90, "g5": 60}),
+		str(customVoices.readDtv(other)),
+	)
+	check(
+		"or name its speaker by voice command",
+		(customVoices.speakerId("np"), customVoices.speakerId("[:nh]"), customVoices.speakerId("val")) == ("paul", "harry", None),
+	)
+	notVoices = []
+	for number, content in enumerate(('{"format": "something else", "params": {}}', '{"name": "No params"}', "not JSON", "[]")):
+		notVoice = os.path.join(configPath, f"not{number}.dtv")
+		with open(notVoice, "w", encoding="utf-8") as f:
+			f.write(content)
+		try:
+			customVoices.readDtv(notVoice)
+		except ValueError:
+			notVoices.append(True)
+	check("files that are not .dtv voices are turned away", notVoices == [True] * 4)
 
 
 def main():
@@ -421,6 +562,11 @@ def main():
 		installTasks.carryFirmwareOver(os.path.join(work, "elsewhere", "dtusbemu.pendingInstall")) == []
 		and installTasks.carryFirmwareOver(os.path.join(addonsDir, "dtusbemu")) == [],
 	)
+
+	customVoices = importlib.import_module("synthDrivers._dtusbemu.customVoices")
+	speakers = importlib.import_module("synthDrivers._dtusbemu").SPEAKERS
+	checkCustomVoiceModel(customVoices, speakers, args.firmware, configPath, log)
+	os.remove(os.path.join(configPath, "dtusbemu-voices.damaged.json"))
 
 	# --- the driver
 	started = time.time()
@@ -628,6 +774,90 @@ def main():
 		repr(data),
 	)
 
+	# Custom voices (the voice manager's), by what reaches the unit.
+	deep = customVoices.CustomVoice("custom-00000001", "Deep Harry", "harry", (("ap", 100), ("hs", 120)))
+	customVoices.save([deep])
+	synth.reloadCustomVoices()
+	voiceIds = list(synth.availableVoices)
+	check(
+		"a custom voice is listed after the speakers once the voice manager has saved it",
+		voiceIds[:9] == list(speakers) and voiceIds[9:] == [deep.id] and synth.availableVoices[deep.id].displayName == "Deep Harry",
+		str(voiceIds),
+	)
+	synth.voice = deep.id
+	ok, data = sentFor(["One two three."], 75)
+	check(
+		"chosen, it is its speaker with its changes, and the sliders go to its own (100 Hz is 17; Harry's 80% is 32)",
+		ok and b"[:nh][:dv ap 100 hs 120][:rate" in data and (synth.pitch, synth.inflection) == (17, 32),
+		f"{synth.pitch}, {synth.inflection}: {data[:120]!r}",
+	)
+	synth.pitch = 40  # 170 Hz
+	ok, data = sentFor(["One two three."], 76)
+	check("a slider moved from its own adds its [:dv] after the voice's", ok and b"[:nh][:dv ap 100 hs 120][:dv ap 170]" in data, repr(data[:140]))
+	synth.dtulanguage = "frnch"
+	ok, data = sentFor(["Un deux trois."], 77)
+	check(
+		"in another language it is the same voice, over that language's Harry (90%, so 36)",
+		ok and b"[:nh][:dv ap 100 hs 120][:dv ap 170]" in data and synth.inflection == 36 and synth._unit.language() == 5,
+		f"{synth.inflection}: {data[:140]!r}",
+	)
+	synth.dtulanguage = "useng"
+	customVoices.save([deep._replace(name="Deeper Harry")])
+	synth.reloadCustomVoices()
+	check(
+		"renamed in the voice manager, it stays in use as it was, sliders and all",
+		synth.voice == deep.id and synth.pitch == 40 and synth.availableVoices[deep.id].displayName == "Deeper Harry",
+	)
+	customVoices.save([deep._replace(params=(("hs", 130),))])
+	synth.reloadCustomVoices()
+	ok, data = sentFor(["One two three."], 78)
+	check(
+		"changed, it is used as it now is, with the sliders at its own (Harry's 89 Hz is 13)",
+		ok and b"[:nh][:dv hs 130][:rate" in data and synth.pitch == 13,
+		f"{synth.pitch}: {data[:120]!r}",
+	)
+	ok, data = sentFor(
+		[CharacterModeCommand(True), "a", PitchCommand(offset=30), "B", PitchCommand(), "c", CharacterModeCommand(False)],
+		79,
+	)
+	check("a capital comes back to its own pitch exactly", ok and b"[:dv ap 89]" in data, repr(data))
+
+	# The voice editor's Test button.
+	sent.clear()
+	recorder.clear()
+	start = len(player.played)
+	synth.testVoice("betty", {"hs": 90, "zz": 3}, "Testing, one two three.")
+	deadline = time.time() + 10
+	heard = len(player.played)
+	while time.time() < deadline:
+		time.sleep(0.3)
+		if len(player.played) == heard and heard > start:
+			break
+		heard = len(player.played)
+	data = b"".join(sent)
+	check(
+		"the voice editor's Test speaks in the voice being made, and NVDA is not told it ended",
+		b"[:nb][:dv hs 90][:rate" in data and b"Testing, one two three." in data and b"zz" not in data
+		and len(player.played) - start > SR and recorder.dones() == 0,
+		f"{(len(player.played) - start) / 2 / SR:.2f} s; {recorder.events}; {data[:120]!r}",
+	)
+	ok, data = sentFor(["One two three."], 82)
+	check("and the next speech is in the voice in use again", ok and b"[:nh][:dv hs 130]" in data, repr(data[:120]))
+
+	customVoices.save([])
+	synth.reloadCustomVoices()
+	check(
+		"deleted while in use, it gives way to the speaker it was based on",
+		synth.voice == "harry" and list(synth.availableVoices) == list(speakers),
+	)
+	try:
+		synth.voice = deep.id
+		refused = False
+	except ValueError:
+		refused = True
+	check("and a configuration that still names it keeps the voice in use", refused and synth.voice == "harry")
+	synth.voice = "paul"
+
 	# Embedded commands, which also show that only NVDA's index marks are reported.
 	synth.embeddedCommands = True
 	ok, audio, _ = say(["One two three.[:rate 600] Four\x03 five six seven eight nine ten.[:index mark 77]", IndexCommand(80)])
@@ -740,11 +970,19 @@ def main():
 	thread = synth._thread
 	synth.terminate()
 	check("terminate stops the audio thread", not thread.is_alive() and not synth.saveActionRegistered)
+	customVoices.save([deep])
 	restarted = driver.SynthDriver()
 	check(
 		"after a restart it is gone from the languages",
 		list(restarted.availableDtulanguages) == ["useng", "ukeng", "cspan", "lspan", "frnch"],
 	)
+	config.conf["speech"][restarted.name] = {"voice": deep.id, "pitch": 17}
+	restarted.loadSettings()
+	check(
+		"a saved custom voice is there when NVDA starts the synthesizer",
+		list(restarted.availableVoices)[9:] == [deep.id] and restarted.voice == deep.id and restarted.pitch == 17,
+	)
+	del config.conf["speech"][restarted.name]
 	restarted.terminate()
 	errors = [r for r in log.records if r[0] in ("error", "exception")]
 	check("nothing was logged as an error", not errors, str(errors))

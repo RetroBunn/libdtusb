@@ -1,7 +1,8 @@
 # DECtalk USB (emulated): the "DECtalk USB" category in NVDA's settings,
-# where the user adds and removes speech modules (firmware files).
+# where the user adds and removes speech modules (firmware files), and the
+# DECtalk USB voice manager in NVDA's Tools menu, where custom voices are made.
 #
-# A global plugin rather than part of the driver, so the category is there
+# A global plugin rather than part of the driver, so these are there
 # whichever synthesizer is running: the modules have to be installed before
 # DECtalk USB (emulated) can run at all. What differs between NVDA versions
 # goes through synthDrivers/_dtusbemu/compat.py.
@@ -13,13 +14,14 @@ import os
 import addonHandler
 import globalPluginHandler
 import globalVars
+import gui
 import wx
 from gui import guiHelper
 from gui.settingsDialogs import NVDASettingsDialog, SettingsPanel
 from logHandler import log
 
 try:
-	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, compat, firmware, firmwareUi
+	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, compat, firmware, firmwareUi, voiceManager
 except ImportError:
 	firmware = None
 
@@ -186,6 +188,7 @@ def _afterChange(added: list[int]):
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self):
 		super().__init__()
+		self._voiceManagerItem = None
 		# Secure screens (such as the sign-in screen) must not browse files.
 		if globalVars.appArgs.secure:
 			return
@@ -194,15 +197,35 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		if DECtalkUSBPanel not in NVDASettingsDialog.categoryClasses:
 			NVDASettingsDialog.categoryClasses.append(DECtalkUSBPanel)
+		try:
+			self._voiceManagerItem = gui.mainFrame.sysTrayIcon.toolsMenu.Append(
+				wx.ID_ANY,
+				# Translators: The item in NVDA's Tools menu that opens the DECtalk USB voice manager,
+				# where custom voices are made.
+				_("DECtalk USB &voice manager..."),
+			)
+			gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self._onVoiceManager, self._voiceManagerItem)
+		except Exception:
+			log.error("dtusbemu: cannot add the voice manager to the Tools menu", exc_info=True)
 		# Each time the add-on is loaded without speech modules (the first time
 		# being when NVDA starts just after it was installed), offer to browse
 		# for them.
 		if not firmware.installed():
 			firmwareUi.askLater()
 
+	def _onVoiceManager(self, evt):
+		voiceManager.show()
+
 	def terminate(self):
 		try:
 			NVDASettingsDialog.categoryClasses.remove(DECtalkUSBPanel)
 		except ValueError:
 			pass
+		if self._voiceManagerItem is not None:
+			voiceManager.close()
+			try:
+				gui.mainFrame.sysTrayIcon.toolsMenu.DestroyItem(self._voiceManagerItem)
+			except Exception:
+				log.debugWarning("dtusbemu: cannot remove the voice manager from the Tools menu", exc_info=True)
+			self._voiceManagerItem = None
 		super().terminate()

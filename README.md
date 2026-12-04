@@ -251,13 +251,21 @@ python nvda/build.py                     # writes build/dtusbemu-<version>.nvda-
 The firmware is not part of the add-on. While none is installed, NVDA says that no firmware files have been found, when it starts and when the synthesizer is chosen, and asks whether to browse for the module files. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose Access Solutions' firmware update itself, `dtufirm_v213.zip`, which installs all six languages, or module files taken from it: each is one language, so `DTUUSENG.BIN` alone gives US English only. A zip is accepted when it holds the six modules of firmware 2.13, checked by their SHA-256, whatever the zip is called. Another version or a damaged download is turned away, with an offer to browse for the right one. The modules are copied into the add-on's own folder, in `synthDrivers\firmware`, so they go wherever the add-on goes: a portable copy keeps them, an update of the add-on carries them over, and removing the add-on removes them.
 
 * **Language:** one entry per installed module. It is NVDA's own Language box, translated as NVDA is.
-* **Voice:** the DECtalk speaker, by the name DEC gave it (Perfect Paul, Beautiful Betty, Huge Harry, and so on).
+* **Voice:** the DECtalk speaker, by the name DEC gave it (Perfect Paul, Beautiful Betty, Huge Harry, and so on), then your custom voices.
 * **Rate:** 75–600 words per minute.
 * **Pitch, inflection:** the whole of what the unit allows: an average pitch of 50–350 Hz, and a pitch range of 0–250%. Choosing a voice sets them to that speaker's own, such as 24 and 40 for Paul's 122 Hz and 100%. While they are there, each language speaks with its own version of the speaker.
 * **Volume:** uses the unit's own volume control.
 * **Emulate the unit's DAC:** shapes the sound as a real unit's DAC and analog output shape it, as measured; off gives the exact samples the unit sends to its DAC.
 * **Enable classic voices:** on at first, as on a real unit: DECtalk's classic intonation and phrasing (`[:mode reading on]`). Off uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way; see "Reading mode" in [docs/HARDWARE.md](docs/HARDWARE.md).
 * **Accept embedded DECtalk commands in text:** off at first. On, `[:commands]` and `[phonemes]` in what NVDA reads take effect, as with the SAPI voices; control characters never do, and the settings are sent again before the next speech.
+
+Custom voices are made in the voice manager: NVDA menu, Tools, **DECtalk USB voice manager**. A custom voice is one of the speakers with some of its voice parameters changed, as `[:dv]` changes them, and works like the speakers in NVDA, Pitch and Inflection included.
+
+* **The editor:** a name, the speaker the voice is based on, and a spin box for each of the 30 parameters that change the sound on the unit, within the limits its firmware sets. The speakers' own values are read from the installed speech module. **Test** speaks a sample in the values entered so far, before they are saved.
+* **What is kept:** only what you change. What you leave as it is stays the speaker's own in each language, as US English has its own versions of the speakers and the other languages share theirs.
+* **Where:** in `dtusbemu-voices.json` in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.
+* **Sharing:** a voice can be exported to a `.dtv` file and imported from one, in the form the DECtalk for NVDA add-on describes for its voices.
+* **Left out:** `bf` and the HLSyn parameters, which change nothing on the unit, and `lo`, which it does not know (its `[:dv]` name is `g5`). See "Voice parameters" in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 

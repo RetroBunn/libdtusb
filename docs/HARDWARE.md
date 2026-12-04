@@ -180,42 +180,52 @@ On the emulated unit, speech with `[:mode reading on]` is identical, sample for 
 
 `[:dv]` sets the current speaker's parameters, by the names below. The unit does not report them: no form of query (`[:dv ?]`, `[:dv ap ?]`, `[:dv]`) gets a reply. `[:dv save]` copies the current speaker into Val (`[:nv]`), the voice slot for a custom voice.
 
-Each speaker is a record of 38 little-endian 16-bit values, in this order. The meanings are from the comments in the DECtalk source, and for the HLSyn fields from the DECtalk 5.0 readme.
+Each speaker is a record of 38 little-endian 16-bit values, in this order. The meanings are from the comments in the DECtalk source and DECtalk's own documentation of `[:dv]` (published at [dectalk.github.io](https://dectalk.github.io/dectalk/idh_sdk_3_design_voice_dv.htm)), which is followed where they differ, and for the HLSyn fields from the DECtalk 5.0 readme.
 
-| `[:dv]` | Field | Meaning |
-|---|---|---|
-| `sx` | SEX | 1 male, 0 female |
-| `sm` | SM | smoothness: spectral tilt offset, in % |
-| `as` | AS | assertiveness: the final pitch fall, in % |
-| `ap` | AP | average pitch, in Hz |
-| `pr` | PR | pitch range, in % of Paul's |
-| `br` | BR | breathiness, in dB |
-| `ri` | RI | richness: the glottal open phase is 100 − RI % of each period |
-| `nf` | NF | samples added to the open phase |
-| none | LA | laryngealization, in %: pitch jitter |
-| `hs` | HS | head size, in % of normal for the sex |
-| `f4`, `b4` | F4, B4 | frequency and bandwidth of the 4th cascade formant, in Hz |
-| `f5`, `b5` | F5, B5 | the same for the 5th |
-| `f7`, `f8` | F7, F8 | frequencies of the 4th and 5th parallel formants, in Hz |
-| `gf` | GF | gain of the frication source, in dB |
-| `gh` | GH | gain of the aspiration source, in dB |
-| `gv` | GV | gain of the voicing source, in dB |
-| `gn` | GN | gain into the nasal pole pair, in dB |
-| `g1`–`g4` | G1–G4 | gains into the 5th, 4th, 3rd and 2nd cascade formants, in dB |
-| `g5` | LO | loudness: gain into the 1st cascade formant, in dB |
-| `ft` | FT | pitch-dependent spectral tilt, in % |
-| `bf` | BF | baseline pitch fall, in Hz |
-| `lx` | LX | lax vocal folds next to voiceless sounds, which makes them breathy |
-| `qu` | QU | quickness of larynx gestures, in % |
-| `hr` | HR | hat-pattern pitch rise, in Hz |
-| `sr` | SR | stress-rise pitch impulse, in Hz |
-| `ago` | AGO | HLSyn: glottal opening for sonorants, in mm² × 100 |
-| `agvo` | AGVO | HLSyn: glottal opening for voiced obstruents, between AGO and AGUO |
-| `aguo` | AGUO | HLSyn: glottal opening for unvoiced obstruents, typically above 1100 |
-| none | UNVOW | HLSyn: glottal opening for unstressed vowels |
-| `chink` | CHINK | HLSyn: area of the chink, a leak at the end of the vocal folds, 0–60 (0.6 mm²) |
-| `oq` | OQ | HLSyn: open quotient, the base share of each cycle the folds are open |
-| none | | output gain, 0 throughout |
+| `[:dv]` | Field | Meaning | Limits |
+|---|---|---|---|
+| `sx` | SEX | 1 male, 0 female | 0–1 |
+| `sm` | SM | smoothness: spectral tilt offset, in % | 0–100 |
+| `as` | AS | assertiveness: the final pitch fall, in % | 0–200 |
+| `ap` | AP | average pitch, in Hz | 50–350 |
+| `pr` | PR | pitch range, in % of Paul's | 0–250 |
+| `br` | BR | breathiness, in dB | 0–72 |
+| `ri` | RI | richness: the glottal open phase is 100 − RI % of each period | 0–100 |
+| `nf` | NF | samples added to the open phase | 0–100 |
+| `la` | LA | laryngealization, in %: pitch jitter | 0–100 |
+| `hs` | HS | head size, in % of normal for the sex | 65–145 |
+| `f4`, `b4` | F4, B4 | frequency and bandwidth of the 4th cascade formant, in Hz | 2000–6000, 100–6000 |
+| `f5`, `b5` | F5, B5 | the same for the 5th | 2500–6000, 100–6000 |
+| `f7`, `f8` | F7, F8 | frequencies of the 4th and 5th parallel formants, in Hz | 2500–6000 |
+| `gf` | GF | gain of the frication source, in dB | 0–87 |
+| `gh` | GH | gain of the aspiration source, in dB | 0–87 |
+| `gv` | GV | gain of the voicing source, in dB | 0–87 |
+| `gn` | GN | gain of nasalization, in dB | 0–87 |
+| `g1`–`g4` | G1–G4 | gains of cascade formant resonators 1 to 4, in dB | 0–87 |
+| `g5` | LO | loudness of the voice, in dB | 0–87 |
+| `ft` | FT | pitch-dependent spectral tilt, in % | 0–100 |
+| `bf` | BF | baseline pitch fall, in Hz | 0–90 |
+| `lx` | LX | lax vocal folds next to voiceless sounds, which makes them breathy | 0–100 |
+| `qu` | QU | quickness of larynx gestures, in % | 0–100 |
+| `hr` | HR | hat-pattern pitch rise, in Hz | 2–100 |
+| `sr` | SR | stress-rise pitch impulse, in Hz | 1–100 |
+| `ago` | AGO | HLSyn: glottal opening for sonorants, in mm² × 100 | 0–1500 |
+| `agvo` | AGVO | HLSyn: glottal opening for voiced obstruents, between AGO and AGUO | 0–1800 |
+| `aguo` | AGUO | HLSyn: glottal opening for unvoiced obstruents, typically above 1100 | 0–3000 |
+| none | UNVOW | HLSyn: glottal opening for unstressed vowels | 0–3000 |
+| `chink` | CHINK | HLSyn: area of the chink, a leak at the end of the vocal folds, 0–60 (0.6 mm²) |  |
+| `oq` | OQ | HLSyn: open quotient, the base share of each cycle the folds are open |  |
+| none |  | output gain, 0 throughout |  |
+
+The limits are the firmware's own: a table of them, a minimum and a maximum for each field in record order, is at `0x7EB80` in `DTUUSENG.BIN`, `0x2718` bytes after the start of the speaker tables (below), and at the same distance from them in the other five modules. The HLSyn fields' limits there are left out above: the unit does not use those fields, and the last of them were not checked.
+
+Measured on fresh emulated units, with each parameter set away from Paul's own and compared with a control after alignment:
+
+* **What changes the sound:** every Klatt parameter in the table, `la` too, although the firmware's list of names beside the others has no `la`. `bf` changes nothing, with classic intonation on or off, and neither do the HLSyn parameters (see "Klatt, not HLSyn").
+* **Out of range:** a value outside the limits is clamped to them. Some speakers' own values lie outside them, which only the speaker tables can give: Ursula's HR is 1, and the other modules' Betty has an F8 of 0.
+* **Unknown names:** a name `[:dv]` does not know, such as `lo` (the source's name for the field `g5` sets), makes it ignore the rest of the command, and the unit speaks for about 1.7 s before the text, the same whatever else the command held.
+* **Length:** one `[:dv]` with all 30 settable parameters, 196 characters long, takes every one of them.
+* **The gains:** `gv`, `gn` and `g1` to `g5`, each lowered by 20 dB, all lower the voiced sound by about 20 dB below 2 kHz and leave the frication above 4 kHz as it was. Each sets the level of the voiced sound, at its own point in the synthesizer.
 
 ### Speaker tables
 
@@ -228,7 +238,9 @@ Paul's standard record: SEX 1, SM 50, AS 100, AP 122, PR 100, BR 0, RI 25, NF 10
 
 In the Access Solutions source, some speakers' lists leave out entries near the end, so the values after them are stored one or more fields early: every 8 kHz speaker and the standard Paul and Betty have no UNVOW entry, and the standard Harry and Frank have none of UNVOW, CHINK and OQ. Paul's "CHINK 50" above is his open quotient. Only HLSyn fields are affected, and the unit does not use them, so it makes no difference to the sound.
 
-The pitch values in the standard table (AP and PR) are the ones the NVDA add-on and the SAPI voices start from for US English.
+The other five modules share one pair of tables, the same in each, at other addresses (`0x90644` in `DTUUKENG.BIN`, `0x37628` in `DTUFRNCH.BIN`), always `0x2718` bytes before the table of limits. Their voices differ from US English's in most fields: Paul's SM is 3 there, against 50, and Kit's AP is 285 Hz, against 296.
+
+The pitch values in the standard tables (AP and PR) are the ones the NVDA add-on and the SAPI voices start from. The NVDA add-on's voice editor reads every speaker's own values from the standard table of the module in use.
 
 ## Audio
 

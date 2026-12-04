@@ -18,6 +18,8 @@
 #   isMessageBoxOpen.
 # * gui.settingsDialogs.PANEL_DESCRIPTION_WIDTH came later than 2019.3 too:
 #   panelDescriptionWidth.
+# * NVDA's configuration folder is NVDAState.WritePaths.configDir in later
+#   versions, and globalVars.appArgs.configPath in 2019.3: configDir.
 
 from __future__ import annotations
 
@@ -32,6 +34,18 @@ def panelDescriptionWidth() -> int:
 	except ImportError:
 		return 544  # what later versions give it
 	return PANEL_DESCRIPTION_WIDTH
+
+
+def configDir() -> str:
+	"""NVDA's configuration folder, where it keeps the user's settings."""
+	try:
+		from NVDAState import WritePaths
+
+		return WritePaths.configDir
+	except (ImportError, AttributeError):
+		import globalVars
+
+		return globalVars.appArgs.configPath
 
 
 def _version() -> tuple[int, int]:

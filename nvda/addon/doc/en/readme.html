@@ -36,7 +36,7 @@ cannot be removed; choose another synthesizer first.</p>
 <h2>Settings</h2>
 <ul>
 <li><strong>Language</strong> has one entry for each installed speech module.</li>
-<li><strong>Voice</strong> is the DECtalk speaker, by the name DEC gave it: Perfect Paul, Beautiful Betty, Huge Harry, Frail Frank, Doctor Dennis, Kit the Kid, Uppity Ursula, Rough Rita or Whispering Wendy.</li>
+<li><strong>Voice</strong> is the DECtalk speaker, by the name DEC gave it: Perfect Paul, Beautiful Betty, Huge Harry, Frail Frank, Doctor Dennis, Kit the Kid, Uppity Ursula, Rough Rita or Whispering Wendy. Your custom voices follow them.</li>
 <li><strong>Rate</strong> runs from 75 to 600 words per minute. The unit's
 own default, 180, is where it starts.</li>
 <li><strong>Pitch</strong> and <strong>Inflection</strong> cover all the unit allows: Pitch is an average pitch from 50 Hz (0) to 350 Hz (100), and Inflection a pitch range from 0% (a monotone) to 250%. Choosing a voice sets them to that speaker's own: Paul's 122 Hz and 100% are 24 and 40. While they stay there, each language speaks with its own version of the speaker, as the unit does; moved, they hold in every language.</li>
@@ -45,6 +45,17 @@ own default, 180, is where it starts.</li>
 <li><strong>Enable classic voices</strong> uses DECtalk's classic intonation and phrasing, as a real unit does when it is switched on, and is on at first. When it is off, the engine uses its newer rules, with stronger pitch accents and phrase breaks from its sentence parser. The voices themselves are the same either way. It sends the unit's <code>[:mode reading on]</code> or <code>[:mode reading off]</code> command.</li>
 <li><strong>Accept embedded DECtalk commands in text</strong> is off at first. When it is on, DECtalk commands such as <code>[:rate 300]</code> or <code>[:np]</code>, and phonemes in brackets, take effect in what NVDA reads instead of being read out. Control characters never do. After text with commands in it, the add-on sends its settings again before the next speech, so a command does not stay in effect.</li>
 </ul>
+
+<h2>Custom voices</h2>
+<p>A custom voice is one of the DECtalk speakers with some of its voice parameters changed, as DECtalk's <code>[:dv]</code> command changes them. Custom voices are listed in the Voice setting after the speakers, and work like them, Pitch and Inflection included.</p>
+<p>You make them in the voice manager: NVDA menu, Tools, DECtalk USB voice manager. It lists your custom voices, with these buttons:</p>
+<ul>
+<li><strong>New</strong> and <strong>Edit</strong> open the voice editor: a name, the speaker the voice is based on, and a spin box for each of the 30 parameters that change the sound on the unit, in four groups, each within the limits the unit's firmware sets. <strong>Test</strong> speaks a sample in the values you have entered, before you save them; DECtalk USB (emulated) must be your synthesizer for that. <strong>Reset to the speaker's own</strong> puts every value back. When you press OK on a new voice, NVDA switches to it.</li>
+<li><strong>Delete</strong> deletes the voice selected. If it is in use, the speaker it was based on takes its place.</li>
+<li><strong>Import</strong> and <strong>Export</strong> read and write <code>.dtv</code> files, the form the DECtalk for NVDA add-on describes for its voices, so you can share a voice or move it between the two.</li>
+</ul>
+<p>The editor shows the values as they are in the language of the Language setting. Only what you change is kept: what you leave as it is stays the speaker's own in every language, since US English has its own versions of the speakers and the other languages share theirs. The gains (gv, gn, and g1 to g5) all set the level of the voiced sound, at different points of the synthesizer; g5 is the one the DECtalk source calls loudness (lo). Parameters that change nothing on the unit are left out: bf, the baseline fall, and those of DECtalk 5.0's HLSyn synthesizer.</p>
+<p>Custom voices are kept in <code>dtusbemu-voices.json</code> in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.</p>
 
 <h2>Languages</h2>
 <p>When the language changes, either from the Language setting or through
