@@ -23,7 +23,7 @@
 #ifndef StageDir
 #define StageDir AddBackslash(SourcePath) + "..\build\sapi-stage"
 #endif
-#define AppVer "0.1.4"
+#define AppVer "1.0.0"
 
 [Setup]
 AppId={{0807041E-6AB8-461F-87C2-437F2C49590B}
