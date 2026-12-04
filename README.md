@@ -163,7 +163,7 @@ log=C:\DECtalk USB\dtusbd.log
 
 Relative paths in `dtusb.ini` are relative to its folder. The settings file keeps what a real unit keeps in its flash: the saved default language and the user dictionary.
 
-The DLL plays the unit's sound itself. As speech starts, the firmware is busy analysing the text, and the emulator then runs only a little faster than real time, so new speech starts playing once its first 70 ms are ready. If the sound still runs dry while the unit speaks, because the PC is too slow, the DLL holds back more from then on, up to 280 ms, and the log says so.
+The DLL plays the unit's sound itself. As speech starts, the firmware is busy analysing the text, and the emulator then runs only a little faster than real time, so new speech starts playing once its first 70 ms are ready. If the sound still runs dry while the unit speaks, because the PC is too slow, the DLL holds back more from then on, up to 280 ms, and the log says so. It also asks Windows to run its sound at full speed: Windows 11 may run a screen reader's work in "efficiency mode", which on a hybrid processor means its efficiency cores at low speed, and there the emulator fell behind and crackled.
 
 Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver package, or `DTUAPP64.EXE` from the 64-bit one) works with the replacement DLL. Its features include sending text, version info, index display and user dictionary download.
 
@@ -240,7 +240,7 @@ The other options are those of the two console programs it replaces, `dtcom` and
 
 ## NVDA add-on
 
-`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only.
+`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only. Like the other parts of libdtusb that play the unit's sound, it asks Windows to run that at full speed, as NVDA works in the background, and Windows 11 may otherwise run it in "efficiency mode" on a hybrid processor's slow cores.
 
 ```sh
 cmake --build build/cmake            # the 64-bit MinGW dtusb.dll

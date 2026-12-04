@@ -50,6 +50,12 @@ def main():
 		version = re.search(r"^version\s*=\s*(\S+)", f.read(), re.M).group(1)
 	os.makedirs(args.out, exist_ok=True)
 	target = os.path.join(args.out, f"dtusbemu-{version}.nvda-addon")
+	# the packages of earlier versions go, so only this one is left
+	for name in os.listdir(args.out):
+		old = os.path.join(args.out, name)
+		if re.fullmatch(r"dtusbemu-.+\.nvda-addon", name) and old != target:
+			os.remove(old)
+			print(f"removed the old {name}")
 
 	with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
 		for folder, subfolders, files in os.walk(ADDON):

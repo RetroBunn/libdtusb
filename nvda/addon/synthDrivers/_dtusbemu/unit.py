@@ -46,6 +46,52 @@ class _Options(Structure):
 
 IndexCallback = CFUNCTYPE(None, c_void_p, c_int, c_uint64)
 
+
+class _PowerThrottlingState(Structure):
+	"""THREAD_POWER_THROTTLING_STATE"""
+
+	_fields_ = [("Version", c_uint), ("ControlMask", c_uint), ("StateMask", c_uint)]
+
+
+_THREAD_POWER_THROTTLING = 3  # ThreadPowerThrottling, a THREAD_INFORMATION_CLASS
+_EXECUTION_SPEED = 1  # THREAD_POWER_THROTTLING_EXECUTION_SPEED
+
+#: The add-on's own kernel32, so that the argument types set here never
+#: change ctypes.windll.kernel32, which all of NVDA shares.
+_kernel32 = None
+
+
+def fullSpeed(on: bool = True):
+	"""Ask Windows to run the calling thread at full speed (on), or hand the
+	choice back to Windows (off).
+
+	Windows 11 runs work it takes for the background in "efficiency mode": on
+	a hybrid processor, on the efficiency cores at low speed. NVDA has no
+	window in front, so its threads can be treated so, and there the emulated
+	unit made sound at 2.5 times real time instead of about 40, fell behind
+	and crackled (measured with the SAPI voices, in NVDA). Windows that do not
+	know the request ignore it; Windows 7 lacks the function altogether.
+	"""
+	global _kernel32
+	try:
+		if _kernel32 is None:
+			k = ctypes.WinDLL("kernel32")
+			k.GetCurrentThread.argtypes = []
+			k.GetCurrentThread.restype = c_void_p
+			k.SetThreadInformation.argtypes = [c_void_p, c_int, c_void_p, c_uint]
+			k.SetThreadInformation.restype = c_int
+			_kernel32 = k
+		state = _PowerThrottlingState(1, _EXECUTION_SPEED if on else 0, 0)
+		_kernel32.SetThreadInformation(
+			_kernel32.GetCurrentThread(),
+			_THREAD_POWER_THROTTLING,
+			byref(state),
+			ctypes.sizeof(state),
+		)
+	except (AttributeError, OSError):
+		pass
+
+
 _lib = None
 
 

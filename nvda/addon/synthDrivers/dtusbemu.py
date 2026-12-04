@@ -43,7 +43,7 @@ from speech.commands import (
 from synthDriverHandler import SynthDriver, VoiceInfo, synthDoneSpeaking, synthIndexReached
 
 from ._dtusbemu import DEFAULT_SPEAKER, MODULES, SPEAKERS, SYNTH_NAME, US_ENGLISH, firmware, firmwareUi
-from ._dtusbemu.unit import DLL_PATH, SAMPLE_RATE, Unit
+from ._dtusbemu.unit import DLL_PATH, SAMPLE_RATE, Unit, fullSpeed
 
 addonHandler.initTranslation()
 
@@ -180,6 +180,8 @@ class _Worker:
 			self.cond.notify()
 
 	def run(self):
+		# the add-on's own thread, so for good: see unit.fullSpeed
+		fullSpeed()
 		try:
 			self._loop()
 		except Exception:
@@ -464,12 +466,18 @@ class SynthDriver(SynthDriver):
 		#: Spelling or prosody changed inside an utterance since the last cancel.
 		self._inlineChanges = False
 		events = []
-		self._unit = Unit(
-			firmware.folderPath(),
-			self._slot,
-			self._outputFilter,
-			lambda index, position: events.append((index, position)),
-		)
+		# Starting the unit runs it, on NVDA's own thread: at full speed for
+		# that, and the choice back to Windows afterwards.
+		fullSpeed()
+		try:
+			self._unit = Unit(
+				firmware.folderPath(),
+				self._slot,
+				self._outputFilter,
+				lambda index, position: events.append((index, position)),
+			)
+		finally:
+			fullSpeed(False)
 		try:
 			self._player = nvwave.WavePlayer(
 				channels=1,

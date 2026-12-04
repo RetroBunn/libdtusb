@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dtusb.h"
+#include "../tools/full_speed.h"
 
 /* bcdDevice of the unit's EZ-USB firmware (DTUEE26.IIC), which is what
  * USBDT_GetFirmwareVersion returns on a real unit */
@@ -350,6 +351,7 @@ static void collect_replies(unsigned long long pos)
 static DWORD WINAPI audio_main(LPVOID arg)
 {
     (void)arg;
+    full_speed();
     static short bufs[NBUF][BUFLEN];
     WAVEHDR hdr[NBUF];
     memset(hdr, 0, sizeof hdr);

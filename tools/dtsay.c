@@ -18,6 +18,7 @@
 #include <mmsystem.h>
 #include <io.h>
 #include <fcntl.h>
+#include "full_speed.h"
 #endif
 
 static int verbose;
@@ -239,6 +240,7 @@ static DWORD WINAPI stdin_reader(LPVOID arg)
 
 static int play_live(dtusb *d, int interactive)
 {
+    full_speed(); /* even with its console window behind others */
     WAVEFORMATEX fmt = {0};
     fmt.wFormatTag = WAVE_FORMAT_PCM;
     fmt.nChannels = 1;

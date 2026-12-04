@@ -8,6 +8,7 @@
  * has played.
  */
 #include "live.h"
+#include "full_speed.h"
 #include <mmsystem.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -153,6 +154,7 @@ static void heard(uint64_t upto)
 static DWORD WINAPI audio_main(LPVOID arg)
 {
     (void)arg;
+    full_speed();
     static short bufs[NBUF][BUFLEN];
     WAVEHDR hdr[NBUF];
     memset(hdr, 0, sizeof hdr);
