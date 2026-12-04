@@ -30,6 +30,7 @@ Settings are flat TOML files, read before every utterance, so a change is heard 
 |---|---|---|
 | `AcceptCommands` | `0` | `1` lets DECtalk commands in the text (`[:np]`, `[:rate 300]`, phonemes) through. |
 | `OutputFilter` | `0` | `1` makes the sound like a real unit's headphone jack. |
+| `ClassicVoices` | `1` | `1` uses DECtalk's classic voices, as a real unit does when it is switched on (`[:mode reading on]`). `0` gives the speech engine's own default sound (`[:mode reading off]`). |
 | `Inflection` | `50` | The pitch range, 0 to 100: 50 is the speaker's own, 0 is a monotone. |
 | `Diagnostics` | `0` | `1` writes a log of what the engine did to `%TEMP%\dtusb_sapi.log`, without the text; `2` adds the start of the text. |
 
@@ -40,7 +41,7 @@ Settings are flat TOML files, read before every utterance, so a change is heard 
 * **Add speech modules** asks for the module files themselves (`DTUUSENG.BIN` and so on, from the firmware update package), as the NVDA add-on does, so a language can be installed on its own. They are copied into `%ProgramData%\libdtusb` and their voices registered, with one permission prompt.
 * **Remove speech modules** unregisters the checked languages' voices and deletes their modules. The drop-in DLLs use the same folder.
 * **Register** and **Unregister** do just that for the checked languages, for 32-bit and 64-bit programs at once.
-* The four settings below are saved as they change, to this user's file and the machine's, and the next utterance uses them.
+* The five settings below are saved as they change, to this user's file and the machine's, and the next utterance uses them.
 
 When it opens, the window offers to register a language whose module is installed but whose voices are not (a "no" is remembered), and to unregister voices whose module has gone missing, since those would be listed in every program and could not speak. It also warns when the diagnostic log is on for every account.
 

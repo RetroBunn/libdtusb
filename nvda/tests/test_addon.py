@@ -228,7 +228,7 @@ def main():
 	check("a saved Val or Chris setting leaves the speaker as it was", synth.variant == "paul")
 	check("it starts on US English, Paul, 180 words per minute", (synth.voice, synth.variant, synth.rate) == ("useng", "paul", 20))
 	# What NVDA's initSettings does on a first load.
-	for setting in ("voice", "variant", "rate", "pitch", "inflection", "volume", "outputFilter"):
+	for setting in ("voice", "variant", "rate", "pitch", "inflection", "volume", "outputFilter", "classicVoices"):
 		setattr(synth, setting, getattr(synth, setting))
 
 	def say(sequence, done=1, timeout=30):
@@ -289,6 +289,21 @@ def main():
 	ratio = medianPitch(audio) / basePitch
 	check("pitch 75 is about half an octave up", 1.25 < ratio < 1.6, f"x{ratio:.2f}")
 	synth.pitch = 50
+
+	# The classic voices, by what reaches the unit: a running unit never says
+	# a thing exactly the same way twice. (The SAPI test hears the difference.)
+	check("the classic voices are on, as when the unit starts", synth.classicVoices is True)
+	sent = []
+	unitWrite = synth._unit.write
+	synth._unit.write = lambda data: (sent.append(bytes(data)), unitWrite(data))[1]
+	synth.classicVoices = False
+	ok, audio, _ = say(["One two three.", IndexCommand(16)])
+	check("turned off, [:mode reading off] goes before the next utterance", ok and b"[:mode reading off]" in b"".join(sent))
+	sent.clear()
+	synth.classicVoices = True
+	ok, audio, _ = say(["One two three.", IndexCommand(17)])
+	check("and turned on again, [:mode reading on]", ok and b"[:mode reading on]" in b"".join(sent))
+	del synth._unit.write
 
 	# languages
 	ok, audio, _ = say([LangChangeCommand("fr-FR"), "Bonjour tout le monde.", IndexCommand(20)])

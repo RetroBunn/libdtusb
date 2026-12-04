@@ -485,6 +485,23 @@ int wmain(int argc, wchar_t **argv) {
         check(back.audio.size() == plain.audio.size(), "and the next utterance is back to normal");
     }
     {
+        /* A unit just started says a thing the same way every time, so here
+         * the classic voices can be told apart exactly: on, which is the
+         * default, twice, then off. */
+        FakeSite on, again, off;
+        units_close();
+        say(paul, L"One two three.", on);
+        units_close();
+        say(paul, L"One two three.", again);
+        set_setting(userSettings, "ClassicVoices = 0");
+        units_close();
+        say(paul, L"One two three.", off);
+        set_setting(userSettings, "");
+        units_close();
+        check(on.audio.size() > 0 && on.audio == again.audio, "a unit just started says the same thing the same way");
+        check(off.audio.size() > 0 && off.audio != on.audio, "and ClassicVoices = 0 gives another voice");
+    }
+    {
         ISpTTSEngine *betty = engine(L"useng", L"betty");
         FakeSite b, p;
         say(betty, L"Hello.", b);

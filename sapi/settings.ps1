@@ -65,7 +65,7 @@ $machineSettingsFile = if ($env:DTUSB_SAPI_SETTINGS_MACHINE) { $env:DTUSB_SAPI_S
 $toolKey = 'HKCU:\Software\libdtusb\SAPI'
 
 #: The settings the engine DLL reads, all of them numbers.
-$SettingKinds = [ordered]@{ AcceptCommands = 'DWord'; OutputFilter = 'DWord'; Inflection = 'DWord'; Diagnostics = 'DWord' }
+$SettingKinds = [ordered]@{ AcceptCommands = 'DWord'; OutputFilter = 'DWord'; ClassicVoices = 'DWord'; Inflection = 'DWord'; Diagnostics = 'DWord' }
 $SettingNames = @($SettingKinds.Keys)
 
 # --- the settings files ----------------------------------------------------
@@ -433,7 +433,7 @@ function Invoke-Trip([string[]]$Rest) {
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'DECtalk USB SAPI settings'
-$form.Size = New-Object Drawing.Size(720, 540)
+$form.Size = New-Object Drawing.Size(720, 568)
 $form.StartPosition = 'CenterScreen'; $form.AutoScaleMode = 'Dpi'
 $form.MinimizeBox = $false; $form.MaximizeBox = $false; $form.FormBorderStyle = 'FixedDialog'
 
@@ -467,7 +467,7 @@ $row1.Controls.AddRange(@($selectAll, $deselectAll, $add, $remove, $open))
 # The engine's settings: read by the DLL before every utterance, so a change
 # is heard on the next one, in every SAPI program at once.
 $group = New-Object Windows.Forms.GroupBox
-$group.Text = 'Speech'; $group.Location = New-Object Drawing.Point(12, 238); $group.Size = New-Object Drawing.Size(680, 160)
+$group.Text = 'Speech'; $group.Location = New-Object Drawing.Point(12, 238); $group.Size = New-Object Drawing.Size(680, 188)
 # Off by default: "[" and "]" in a document are not meant for the unit, and a
 # stray [:rate 600] in a web page should not change how everything sounds.
 $acceptCommands = New-Object Windows.Forms.CheckBox
@@ -481,13 +481,21 @@ $filter.Text = 'Sound like the real unit''s &headphone jack'
 $filter.AccessibleName = 'Sound like the real unit''s headphone jack'
 $filter.AccessibleDescription = 'Shapes the sound as measured from a real DECtalk USB: less bass, a little more presence. Off gives the samples the unit''s chip makes.'
 $filter.Location = New-Object Drawing.Point(12, 52); $filter.AutoSize = $true
+# On by default, as the unit starts: DECtalk's classic voices, the unit's
+# [:mode reading on]. Off is the speech engine's own default sound.
+$classicVoices = New-Object Windows.Forms.CheckBox
+$classicVoices.Name = 'classicVoices'
+$classicVoices.Text = '&Enable classic voices'
+$classicVoices.AccessibleName = 'Enable classic voices'
+$classicVoices.AccessibleDescription = 'On by default, as a real unit starts: DECtalk''s classic voices. Off gives the speech engine''s own default sound.'
+$classicVoices.Location = New-Object Drawing.Point(12, 80); $classicVoices.AutoSize = $true
 $inflLabel = New-Object Windows.Forms.Label
-$inflLabel.Text = '&Inflection:'; $inflLabel.AutoSize = $true; $inflLabel.Location = New-Object Drawing.Point(12, 86)
+$inflLabel.Text = '&Inflection:'; $inflLabel.AutoSize = $true; $inflLabel.Location = New-Object Drawing.Point(12, 114)
 $inflection = New-Object Windows.Forms.NumericUpDown
 $inflection.Name = 'inflection'; $inflection.Minimum = 0; $inflection.Maximum = 100
 $inflection.AccessibleName = 'Inflection'
 $inflection.AccessibleDescription = 'The pitch range, 0 to 100: 50 is each speaker''s own, 0 is a monotone.'
-$inflection.Location = New-Object Drawing.Point(100, 84); $inflection.Size = New-Object Drawing.Size(64, 24)
+$inflection.Location = New-Object Drawing.Point(100, 112); $inflection.Size = New-Object Drawing.Size(64, 24)
 # Off, and off means no file at all. It offers level 1 only -- the
 # measurements, which are what settle bugs. Level 2 adds the spoken text and
 # stays a deliberate edit of the file.
@@ -496,8 +504,8 @@ $diagnostics.Name = 'diagnostics'
 $diagnostics.Text = 'Write a dia&gnostic log'
 $diagnostics.AccessibleName = 'Write a diagnostic log'
 $diagnostics.AccessibleDescription = 'Off by default. Records what the engine did, not what was spoken, to a file in the temp folder of whoever is speaking, on every account of this machine and at the sign-in screen. Turn it on only if a bug report asks for it, and off again afterwards.'
-$diagnostics.Location = New-Object Drawing.Point(12, 120); $diagnostics.AutoSize = $true
-$group.Controls.AddRange(@($acceptCommands, $filter, $inflLabel, $inflection, $diagnostics))
+$diagnostics.Location = New-Object Drawing.Point(12, 148); $diagnostics.AutoSize = $true
+$group.Controls.AddRange(@($acceptCommands, $filter, $classicVoices, $inflLabel, $inflection, $diagnostics))
 
 $registerButton = New-Button '&Register' 'register'
 $registerButton.AccessibleDescription = 'Register the checked languages'' voices with SAPI, for 32-bit and 64-bit programs.'
@@ -505,15 +513,17 @@ $unregisterButton = New-Button '&Unregister' 'unregister'
 $unregisterButton.AccessibleDescription = 'Remove the checked languages'' voices from SAPI. Their speech modules stay.'
 $close = New-Button '&Close' 'close'
 $row2 = New-Object Windows.Forms.FlowLayoutPanel
-$row2.Location = New-Object Drawing.Point(12, 410); $row2.Size = New-Object Drawing.Size(680, 34); $row2.WrapContents = $false
+$row2.Location = New-Object Drawing.Point(12, 438); $row2.Size = New-Object Drawing.Size(680, 34); $row2.WrapContents = $false
 $row2.Controls.AddRange(@($registerButton, $unregisterButton, $close))
 
 $acceptCommands.Checked = [bool](Load-EngineSetting 'AcceptCommands' 0)
 $filter.Checked = [bool](Load-EngineSetting 'OutputFilter' 0)
+$classicVoices.Checked = [bool](Load-EngineSetting 'ClassicVoices' 1)
 $inflection.Value = [Math]::Max(0, [Math]::Min(100, [int](Load-EngineSetting 'Inflection' 50)))
 $diagnostics.Checked = [bool](Load-EngineSetting 'Diagnostics' 0)
 $acceptCommands.Add_CheckedChanged({ Save-Setting 'AcceptCommands' ([int]$acceptCommands.Checked) })
 $filter.Add_CheckedChanged({ Save-Setting 'OutputFilter' ([int]$filter.Checked) })
+$classicVoices.Add_CheckedChanged({ Save-Setting 'ClassicVoices' ([int]$classicVoices.Checked) })
 $inflection.Add_ValueChanged({ Save-Setting 'Inflection' ([int]$inflection.Value) })
 $diagnostics.Add_CheckedChanged({ Save-Setting 'Diagnostics' ([int]$diagnostics.Checked) })
 

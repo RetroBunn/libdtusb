@@ -255,6 +255,7 @@ The firmware is not part of the add-on. NVDA asks for it when the synthesizer is
 * **Pitch, inflection:** relative to each speaker's own pitch and range.
 * **Volume:** uses the unit's own volume control.
 * **Output filter:** an option for the headphone-jack sound.
+* **Enable classic voices:** on at first, as on a real unit. Off gives the speech engine's own default sound (`[:mode reading off]`).
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 

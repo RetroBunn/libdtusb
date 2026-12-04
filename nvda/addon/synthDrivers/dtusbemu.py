@@ -418,6 +418,15 @@ class SynthDriver(SynthDriver):
 			availableInSettingsRing=False,
 			defaultVal=False,
 		),
+		BooleanDriverSetting(
+			"classicVoices",
+			# Translators: A DECtalk USB (emulated) voice setting: DECtalk's classic
+			# voices, as the unit starts; off is the speech engine's own default
+			# sound. No access key: every letter of it is taken on that page.
+			_("Enable classic voices"),
+			availableInSettingsRing=False,
+			defaultVal=True,
+		),
 	)
 	supportedCommands = {
 		IndexCommand,
@@ -458,6 +467,7 @@ class SynthDriver(SynthDriver):
 		self._inflection = 50
 		self._volume = 100
 		self._outputFilter = False
+		self._classicVoices = True
 		self._slot = self._initialSlot()
 		#: The module the unit will be running after everything queued so far.
 		self._streamSlot = self._slot
@@ -612,7 +622,9 @@ class SynthDriver(SynthDriver):
 	def _settingsCommand(self, slot: int) -> bytes:
 		"""Every speech setting, for the stream running module slot."""
 		return (
-			b"[:phoneme arpabet speak on][:mode spell off][:%s]" % SPEAKERS[self._speaker].code
+			b"[:phoneme arpabet speak on][:mode spell off]"
+			+ (b"[:mode reading on]" if self._classicVoices else b"[:mode reading off]")
+			+ b"[:%s]" % SPEAKERS[self._speaker].code
 			+ self._pitchCommand(slot, self._pitch, self._inflection)
 			+ b"[:rate %d][:vol att %d]" % (_wordsPerMinute(self._rate), _attenuation(self._volume))
 		)
@@ -715,3 +727,12 @@ class SynthDriver(SynthDriver):
 	def _set_outputFilter(self, on: bool):
 		self._outputFilter = bool(on)
 		self._unit.setFilter(self._outputFilter)
+
+	def _get_classicVoices(self) -> bool:
+		return self._classicVoices
+
+	def _set_classicVoices(self, on: bool):
+		"""DECtalk's classic voices: [:mode reading on], which is how the unit
+		starts; off is the speech engine's own default sound."""
+		self._classicVoices = bool(on)
+		self._needSettings = True

@@ -287,6 +287,10 @@ private:
 
         bool commands = setting_dword(L"AcceptCommands", 0) != 0;
         bool filter = setting_dword(L"OutputFilter", 0) != 0;
+        /* DECtalk's classic voices, [:mode reading on], which is how the
+         * unit starts; off is the engine's own default sound. Sent before
+         * every utterance, so a command in the text cannot carry it over. */
+        bool classic = setting_dword(L"ClassicVoices", 1) != 0;
         DWORD inflection = setting_dword(L"Inflection", 50);
         if (inflection > 100) inflection = 100;
         ULONGLONG interest = 0;
@@ -486,8 +490,9 @@ private:
             int wpm = words_per_minute(hostRate + r.rateAdj);
             char prefix[200];
             sprintf_s(prefix, sizeof prefix,
-                      "[:phoneme arpabet speak on][:mode spell off][:%s][:dv ap %d pr %d][:rate %d][:vol att 140]",
-                      speaker->code, ap, pr, wpm);
+                      "[:phoneme arpabet speak on][:mode spell off][:mode reading %s][:%s][:dv ap %d pr %d][:rate %d]"
+                      "[:vol att 140]",
+                      classic ? "on" : "off", speaker->code, ap, pr, wpm);
 
             /* **The text goes to the unit a sentence at a time, one ahead of
              * the sentence being spoken, not all at once.** Given a whole

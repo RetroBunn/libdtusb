@@ -49,7 +49,7 @@ try {
     Check ((Get-CheckedIds) -join ',' -eq 'germn') 'checks survive the list being refreshed'
 
     # --- settings -----------------------------------------------------------
-    Check (!$acceptCommands.Checked -and !$filter.Checked -and $inflection.Value -eq 50 -and !$diagnostics.Checked) 'the settings start at their defaults'
+    Check (!$acceptCommands.Checked -and !$filter.Checked -and $classicVoices.Checked -and $inflection.Value -eq 50 -and !$diagnostics.Checked) 'the settings start at their defaults, the classic voices on'
     $acceptCommands.Checked = $true
     $inflection.Value = 30
     Check ((Get-SettingsFileValue $env:DTUSB_SAPI_SETTINGS_USER 'AcceptCommands') -eq 1 -and
@@ -58,6 +58,10 @@ try {
     Check ((Get-SettingsArgument) -eq 'AcceptCommands=1;Inflection=30') 'only the settings that were set travel to an elevated trip'
     $text = Get-Content -LiteralPath $env:DTUSB_SAPI_SETTINGS_USER -Raw
     Check ($text -match '(?m)^AcceptCommands = 1\r?$' -and $text -match '(?m)^Inflection = 30\r?$') 'in the flat TOML the engine reads'
+    $classicVoices.Checked = $false
+    Check ((Get-SettingsFileValue $env:DTUSB_SAPI_SETTINGS_USER 'ClassicVoices') -eq 0 -and
+           (Get-SettingsFileValue $env:DTUSB_SAPI_SETTINGS_MACHINE 'ClassicVoices') -eq 0) 'the classic voices turned off are saved as 0'
+    $classicVoices.Checked = $true
 
     'Inflection = "loud"', 'OutputFilter = true', '# comment', 'Diagnostics = 2 # trailing', 'broken line' |
         Set-Content -LiteralPath (Join-Path $scratch 'hand.toml')
