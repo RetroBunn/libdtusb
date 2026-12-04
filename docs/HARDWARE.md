@@ -336,6 +336,20 @@ This is the interface that screen readers and the Access Solutions utility use. 
   The 2004 version passes only printable ASCII and `0x01`–`0x03`, `0x0B`, `0x0D`, `0x0E`, `0x0F`, `0x18` and `0x19`. The 2011 32-bit version hands bytes to a writer thread; the others send them at once.
 * **`DTUSBDSS.DLL`** (2004 package only): an unfiltered `Tnk_WriteByte`/`WriteString`/`ReadByte`/`ShutUp`/`CheckDriverStatus` interface to the same device. Later packages dropped it.
 
+#### A program written with the SDK
+
+Access Solutions gave out a DECtalk USB SDK, free on request. No copy of it is known to survive. One program written with it does: Alex H.'s DECtalk USB driver for NVDA, version 0.5.0 from 2012, for NVDA 2019.2 and earlier. The DECtalk Archive keeps it as [`DECtalkUSB.nvda-addon`](https://dectalk.nu/Software%20and%20Manuals/Software/NVDA%20Add-ons/NVDA%202019.2%20and%20Earlier/DECtalkUSB.nvda-addon). It agrees with the table above, which was worked out from the DLLs themselves, and shows how the SDK meant the functions to be used:
+
+* It loads `dtusbd.dll` as cdecl (`ctypes.cdll`).
+* To find the unit, it calls `USBDT_CloseSynth`, `USBDT_OpenSynth`, then `USBDT_ReadyCheck`.
+* At start, it calls `USBDT_RegisterWindowIndexes(hwnd, 0x401)`, then `USBDT_ResumeIndexes(1)`. Its window collects the bytes, one message each, until a `]`, and then looks for `[:index n]`.
+* It asks for index marks with `[:i r n]`, which the unit answers with `[:index n]` when speech reaches it.
+* Each utterance is one `USBDT_WriteString`: `[:ra]`, `[:name]` and `[:dv]` commands, the text, then Ctrl-K (`0x0B`).
+* To stop speech, it calls `USBDT_ShutUp`, then `USBDT_ResumeSpeech`, so that speech is never left paused. To pause and resume, it calls `USBDT_PauseSpeech` and `USBDT_ResumeSpeech`.
+* At the end, it calls `USBDT_RegisterWindowIndexes(NULL, 0x401)`, then `USBDT_CloseSynth`.
+
+The drop-in DLL supports all of this, and the emulated unit answers `[:i r n]` as described: the driver speaks through the drop-in DLL in NVDA 2019.2.1.
+
 ### JAWS
 
 From a test of JAWS 2026 (64-bit) with the drop-in DLL and no DECtalk USB attached, and from the files of its DECtalk USB drivers. JAWS spoke through the emulated unit.

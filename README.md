@@ -30,7 +30,7 @@ Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbap
   * codec volume and mute;
   * version queries;
   * user dictionary upload, which programs the emulated flash.
-* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit.
+* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit. So does NVDA 2019.2.1, with the DECtalk USB add-on of its day, which the DECtalk Archive keeps (see "A program written with the SDK" in [docs/HARDWARE.md](docs/HARDWARE.md)).
 * Speed: about 15–40× real time on a modern PC (about 12× in a 32-bit build).
 * Output is deterministic: the same input gives the same samples.
 * Verification so far:
@@ -274,6 +274,8 @@ ISCC sapi\installer.iss                                              # build\dtu
 
 The installer includes no firmware. Its settings window, **DECtalk USB SAPI settings** in the Start menu, adds speech modules by choosing the `.BIN` files, registers and unregisters each language's voices, and holds the engine's settings. The modules go in `C:\ProgramData\libdtusb`, which the drop-in DLLs use too. See [sapi/README.md](sapi/README.md).
 
+Status: works with NVDA's and JAWS's SAPI 5 support, Say All included.
+
 ## How it works
 
 The unit has an ARM (i.MX1) that runs DECtalk, and an EZ-USB that bridges USB, or the RS-232 port, to the ARM's UART. libdtusb emulates the ARM side:
@@ -328,5 +330,4 @@ libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LIC
 
 ## Possible next steps
 
-* Trying the SAPI 5 voices with screen readers' SAPI 5 support, such as NVDA's and JAWS's. Their events (bookmarks, words) are tested only outside SAPI so far, since SAPI reports none when speaking into a file.
-* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS. ZoomText on its own does not use these synthesizers.
+* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS, and with NVDA 2019.2.1 and its old add-on. ZoomText on its own does not use these synthesizers. Access Solutions also made drivers for Dolphin's programs, through Dolphin's Synthesizer Access Manager, and for Window-Eyes 4.5; the DECtalk Archive keeps both.
