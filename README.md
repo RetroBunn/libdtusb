@@ -332,4 +332,4 @@ libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LIC
 
 ## Possible next steps
 
-* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS, and with NVDA 2019.2.1 and its old add-on. ZoomText on its own does not use these synthesizers. Access Solutions also made drivers for Dolphin's programs, through Dolphin's Synthesizer Access Manager, and for Window-Eyes 4.5; the DECtalk Archive keeps both.
+* Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS, and with NVDA 2019.2.1 and its old add-on. ZoomText on its own does not use these synthesizers. Access Solutions also made a driver for Window-Eyes 4.5, which the DECtalk Archive keeps.
