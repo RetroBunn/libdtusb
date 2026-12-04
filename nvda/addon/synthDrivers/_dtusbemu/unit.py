@@ -1,6 +1,9 @@
 # DECtalk USB (emulated) for NVDA: the emulated unit, through libdtusb.
 #
-# dtusb.dll is libdtusb built as a 64-bit DLL. It runs the DECtalk USB's own
+# dtusb.dll is libdtusb built as a 64-bit DLL, for NVDA 2026.1 and later, and
+# dtusb32.dll the same built as a 32-bit DLL, for NVDA 2019.3 to 2025.4, which
+# are 32-bit;
+# the one that matches NVDA is loaded. It runs the DECtalk USB's own
 # speech-module firmware on an emulated Freescale i.MX1 and returns the audio
 # the unit would send to its codec (16-bit mono, 11025 Hz). The host side is
 # the unit's serial protocol: DECtalk text and [:commands] in, index replies
@@ -10,6 +13,8 @@
 # thread while another thread calls dtusb_render; all other calls must not run
 # at the same time as dtusb_render. The driver makes every call except
 # setFilter from its one audio thread.
+
+from __future__ import annotations
 
 import ctypes
 import os
@@ -32,7 +37,11 @@ SAMPLE_RATE = 11025
 SKIP_GREETING = 0x01
 ANALOG_FILTER = 0x02
 
-DLL_PATH = os.path.join(os.path.dirname(__file__), "dtusb.dll")
+#: libdtusb for the bitness of NVDA's own Python.
+DLL_PATH = os.path.join(
+	os.path.dirname(__file__),
+	"dtusb.dll" if ctypes.sizeof(c_void_p) == 8 else "dtusb32.dll",
+)
 
 
 class _Options(Structure):

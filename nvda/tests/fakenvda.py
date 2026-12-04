@@ -81,6 +81,7 @@ class WavePlayer:
 	BUFFER_SECONDS = 0.2
 
 	def __init__(self, channels, samplesPerSec, bitsPerSample, outputDevice="", wantDucking=True, purpose=None):
+		self.outputDevice = outputDevice
 		self.bytesPerSecond = channels * samplesPerSec * bitsPerSample // 8
 		self._cond = threading.Condition()
 		self._queue = collections.deque()
@@ -311,7 +312,10 @@ def install(configPath, synthDriversPath, language="en"):
 	_module("logHandler", log=log)
 	_module("addonHandler", initTranslation=lambda: None)
 	_module("globalVars", appArgs=types.SimpleNamespace(configPath=configPath, secure=False))
-	_module("config", conf={"audio": {"outputDevice": ""}, "speech": {}})
+	# Where NVDA keeps the audio device: from 2025.1 in audio, as a device ID;
+	# before it in speech, as a name. Each has its own here, to tell them apart.
+	_module("config", conf={"audio": {"outputDevice": "device ID"}, "speech": {"outputDevice": "device name"}})
+	_module("buildVersion", version_year=2026, version_major=3)
 	_module("languageHandler", getLanguage=lambda: language, normalizeLanguage=_normalizeLanguage)
 	_module("nvwave", WavePlayer=WavePlayer)
 	_module("core", postNvdaStartup=Action())

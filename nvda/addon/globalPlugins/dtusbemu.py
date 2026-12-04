@@ -3,7 +3,10 @@
 #
 # A global plugin rather than part of the driver, so the category is there
 # whichever synthesizer is running: the modules have to be installed before
-# DECtalk USB (emulated) can run at all.
+# DECtalk USB (emulated) can run at all. What differs between NVDA versions
+# goes through synthDrivers/_dtusbemu/compat.py.
+
+from __future__ import annotations
 
 import os
 
@@ -12,11 +15,11 @@ import globalPluginHandler
 import globalVars
 import wx
 from gui import guiHelper
-from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH, NVDASettingsDialog, SettingsPanel
+from gui.settingsDialogs import NVDASettingsDialog, SettingsPanel
 from logHandler import log
 
 try:
-	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, firmware, firmwareUi
+	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, compat, firmware, firmwareUi
 except ImportError:
 	firmware = None
 
@@ -39,7 +42,7 @@ class DECtalkUSBPanel(SettingsPanel):
 			"Modules you add are copied into {folder}; press OK or Apply to start using them.",
 		).format(package=firmware.PACKAGE_NAME, folder=firmware.folderPath())
 		intro = sHelper.addItem(wx.StaticText(self, label=self.panelDescription))
-		intro.Wrap(self.scaleSize(PANEL_DESCRIPTION_WIDTH))
+		intro.Wrap(self.scaleSize(compat.panelDescriptionWidth()))
 
 		self._modulesList = sHelper.addLabeledControl(
 			# Translators: A list of the DECtalk USB speech modules that are installed.
@@ -98,7 +101,6 @@ class DECtalkUSBPanel(SettingsPanel):
 
 	def _onRemove(self, evt):
 		import synthDriverHandler
-		from gui.message import MessageDialog, ReturnCode
 
 		index = self._modulesList.GetSelection()
 		if not 0 <= index < len(self._listed):
@@ -107,7 +109,7 @@ class DECtalkUSBPanel(SettingsPanel):
 		module = MODULES[slot]
 		synth = synthDriverHandler.getSynth()
 		if len(self._listed) == 1 and synth is not None and synth.name == SYNTH_NAME:
-			MessageDialog.alert(
+			compat.alert(
 				_(
 					# Translators: Shown when trying to remove the only DECtalk USB speech module while it is speaking.
 					"{module} is the only speech module installed, and DECtalk USB (emulated) is "
@@ -117,24 +119,24 @@ class DECtalkUSBPanel(SettingsPanel):
 				self,
 			)
 			return
-		answer = MessageDialog.confirm(
+		remove = compat.confirm(
 			_(
 				# Translators: Asks whether to remove a DECtalk USB speech module.
 				"Remove {module}? {file} is deleted from the firmware folder. "
 				"You can add it again later from the firmware.",
 			).format(module=module.name, file=module.fileName),
 			firmwareUi.TITLE,
-			self,
 			# Translators: A button that removes a DECtalk USB speech module.
 			okLabel=_("&Remove"),
+			parent=self,
 		)
-		if answer != ReturnCode.OK:
+		if not remove:
 			return
 		try:
 			firmware.remove(slot)
 		except OSError as error:
 			log.error(f"dtusbemu: removing {module.fileName} failed", exc_info=True)
-			MessageDialog.alert(
+			compat.alert(
 				# Translators: Shown when a DECtalk USB speech module could not be removed.
 				_("{module} could not be removed: {error}").format(
 					module=module.name,

@@ -1,14 +1,17 @@
 """Build the DECtalk USB (emulated) NVDA add-on.
 
-Packs nvda/addon/ and a 64-bit dtusb.dll (libdtusb built as a DLL)
-into dtusbemu-<version>.nvda-addon. NVDA 2026.1 and later are 64-bit only.
+Packs nvda/addon/ and libdtusb built as a DLL twice: 64-bit, as dtusb.dll, for
+NVDA 2026.1 and later, and 32-bit, as dtusb32.dll, for NVDA 2019.3 to 2025.4,
+which are 32-bit. The add-on loads the one that matches NVDA. Writes
+dtusbemu-<version>.nvda-addon.
 
 Usage:
-    python nvda/build.py [--dll PATH] [--out FOLDER]
+    python nvda/build.py [--dll PATH] [--dll32 PATH] [--out FOLDER]
 
-By default the DLL is build/cmake/dtusb.dll (the MinGW build, which runs the
-emulator fastest and needs only DLLs that come with Windows) and the add-on
-is written to build/.
+By default the 64-bit DLL is build/dtusb.dll (the MinGW build, which runs the
+emulator fastest and needs only DLLs that come with Windows), the 32-bit one
+build32/Release/dtusb.dll (the 32-bit Visual Studio build, which links its C
+runtime statically), and the add-on is written to build/.
 """
 
 import argparse
@@ -22,6 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ADDON = os.path.join(HERE, "addon")
 DLL_IN_ADDON = "synthDrivers/_dtusbemu/dtusb.dll"
+DLL32_IN_ADDON = "synthDrivers/_dtusbemu/dtusb32.dll"
+X64 = 0x8664
+X86 = 0x14C
 
 
 def machine(path):
@@ -37,14 +43,25 @@ def machine(path):
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-	parser.add_argument("--dll", default=os.path.join(ROOT, "build", "cmake", "dtusb.dll"))
+	parser.add_argument("--dll", default=os.path.join(ROOT, "build", "dtusb.dll"), help="64-bit dtusb.dll")
+	parser.add_argument(
+		"--dll32",
+		default=os.path.join(ROOT, "build32", "Release", "dtusb.dll"),
+		help="32-bit dtusb.dll",
+	)
 	parser.add_argument("--out", default=os.path.join(ROOT, "build"))
 	args = parser.parse_args()
 
-	if not os.path.isfile(args.dll):
-		sys.exit(f"{args.dll} not found: build libdtusb first (cmake --build build/cmake)")
-	if machine(args.dll) != 0x8664:
-		sys.exit(f"{args.dll} is not a 64-bit DLL; NVDA 2026.1 and later need one")
+	# Both, always: a package without the 32-bit DLL would install in NVDA
+	# 2025 and earlier and then fail to start.
+	for path, kind, bits, users in (
+		(args.dll, X64, "64-bit", "NVDA 2026.1 and later"),
+		(args.dll32, X86, "32-bit", "NVDA 2025 and earlier"),
+	):
+		if not os.path.isfile(path):
+			sys.exit(f"{path} not found: build libdtusb as a {bits} DLL first (see the README)")
+		if machine(path) != kind:
+			sys.exit(f"{path} is not a {bits} DLL; the add-on needs one for {users}")
 
 	with open(os.path.join(ADDON, "manifest.ini"), encoding="utf-8") as f:
 		version = re.search(r"^version\s*=\s*(\S+)", f.read(), re.M).group(1)
@@ -71,6 +88,7 @@ def main():
 				path = os.path.join(folder, name)
 				z.write(path, os.path.relpath(path, ADDON).replace(os.sep, "/"))
 		z.write(args.dll, DLL_IN_ADDON)
+		z.write(args.dll32, DLL32_IN_ADDON)
 		z.write(os.path.join(ROOT, "LICENSE"), "LICENSE")
 	print(target)
 

@@ -240,11 +240,12 @@ The other options are those of the two console programs it replaces, `dtcom` and
 
 ## NVDA add-on
 
-`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2026.1 and later, which are 64-bit only. Like the other parts of libdtusb that play the unit's sound, it asks Windows to run that at full speed, as NVDA works in the background, and Windows 11 may otherwise run it in "efficiency mode" on a hybrid processor's slow cores.
+`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2019.3 and later. NVDA 2026.1 and later are 64-bit, and earlier versions are 32-bit, so the package holds `dtusb.dll` twice, built for each, and loads the one that matches NVDA. Where NVDA has changed what the add-on uses, `synthDrivers/_dtusbemu/compat.py` uses the newer way where NVDA has it and the older one otherwise. Before NVDA 2025.1, the add-on's questions are standard Windows message boxes with Yes and No. Like the other parts of libdtusb that play the unit's sound, it asks Windows to run that at full speed, as NVDA works in the background, and Windows 11 may otherwise run it in "efficiency mode" on a hybrid processor's slow cores.
 
 ```sh
-cmake --build build/cmake            # the 64-bit MinGW dtusb.dll
-python nvda/build.py                 # writes build/dtusbemu-<version>.nvda-addon
+cmake --build build                      # the 64-bit dtusb.dll (MinGW)
+cmake --build build32 --config Release   # the 32-bit dtusb.dll (Visual Studio, Win32)
+python nvda/build.py                     # writes build/dtusbemu-<version>.nvda-addon
 ```
 
 The firmware is not part of the add-on. While none is installed, NVDA says that no firmware files have been found, when it starts and when the synthesizer is chosen, and asks whether to browse for the module files. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose Access Solutions' firmware update itself, `dtufirm_v213.zip`, which installs all six languages, or module files taken from it: each is one language, so `DTUUSENG.BIN` alone gives US English only. A zip is accepted when it holds the six modules of firmware 2.13, checked by their SHA-256, whatever the zip is called. Another version or a damaged download is turned away, with an offer to browse for the right one. The modules are copied into the add-on's own folder, in `synthDrivers\firmware`, so they go wherever the add-on goes: a portable copy keeps them, an update of the add-on carries them over, and removing the add-on removes them.

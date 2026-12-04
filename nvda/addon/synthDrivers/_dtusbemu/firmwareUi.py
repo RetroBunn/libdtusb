@@ -8,6 +8,10 @@
 # after that, with a working synthesizer to read it, is the user asked:
 # asking from inside the driver would show the dialog while no synthesizer
 # is speaking at all.
+#
+# The dialogs go through compat, which shows them as each NVDA version can.
+
+from __future__ import annotations
 
 import os
 
@@ -15,7 +19,7 @@ import addonHandler
 import globalVars
 from logHandler import log
 
-from . import SYNTH_NAME, firmware, moduleNames
+from . import SYNTH_NAME, compat, firmware, moduleNames
 
 addonHandler.initTranslation()
 
@@ -67,9 +71,8 @@ def _waitForMessageBoxes(tries: int = 0):
 	"""Wait for NVDA's own message (that the synthesizer could not be loaded)
 	to be dismissed, so the two dialogs are not open at once."""
 	import wx
-	from gui import message
 
-	if message.isModalMessageBoxActive() and tries < 1200:
+	if compat.isMessageBoxOpen() and tries < 1200:
 		wx.CallLater(250, _waitForMessageBoxes, tries + 1)
 		return
 	_ask()
@@ -80,10 +83,7 @@ def _ask():
 	try:
 		if firmware.installed():
 			return  # installed in the meantime, from the settings panel
-		from gui.message import DefaultButtonSet, MessageDialog, ReturnCode
-
-		dialog = MessageDialog(
-			None,
+		browse = compat.askYesNo(
 			_(
 				# Translators: Shown while no DECtalk USB firmware is installed: when NVDA starts,
 				# and when DECtalk USB (emulated) is chosen as the synthesizer.
@@ -96,11 +96,8 @@ def _ask():
 				"Do you want to browse for the firmware files?",
 			).format(package=firmware.PACKAGE_NAME),
 			TITLE,
-			buttons=DefaultButtonSet.YES_NO,
 		)
-		# Escape, like closing the dialog, means No: not a file browser.
-		dialog.setFallbackAction(ReturnCode.NO)
-		if dialog.ShowModal() != ReturnCode.YES:
+		if not browse:
 			return
 		slots = chooseAndCopy()
 		if slots:
@@ -120,7 +117,6 @@ def chooseAndCopy(parent=None) -> list[int]:
 	to browse for the right one. Returns the slots copied, or an empty list if
 	the user gave up or copying failed."""
 	import wx
-	from gui.message import DefaultButtonSet, MessageDialog, ReturnCode, displayDialogAsModal
 
 	folder = ""
 	while True:
@@ -141,7 +137,7 @@ def chooseAndCopy(parent=None) -> list[int]:
 			style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE,
 		)
 		try:
-			if displayDialogAsModal(dialog) != wx.ID_OK:
+			if compat.showModal(dialog) != wx.ID_OK:
 				return []
 			paths = dialog.GetPaths()
 		finally:
@@ -153,7 +149,7 @@ def chooseAndCopy(parent=None) -> list[int]:
 			slots, rejected, wrongPackages = firmware.copyFiles(paths)
 		except OSError as error:
 			log.error(f"dtusbemu: copying speech modules from {folder} failed", exc_info=True)
-			MessageDialog.alert(
+			compat.alert(
 				# Translators: Shown when the DECtalk USB firmware files could not be copied.
 				_("The speech modules could not be copied: {error}").format(
 					error=error.strerror or error,
@@ -163,8 +159,7 @@ def chooseAndCopy(parent=None) -> list[int]:
 			)
 			return []
 		if wrongPackages and not slots:
-			question = MessageDialog(
-				parent,
+			again = compat.askYesNo(
 				_(
 					# Translators: Shown when the zip file chosen as the DECtalk USB firmware is not the right one.
 					"This is not the right DECtalk USB firmware: {files}.\n\n"
@@ -177,11 +172,9 @@ def chooseAndCopy(parent=None) -> list[int]:
 					package=firmware.PACKAGE_NAME,
 				),
 				TITLE,
-				buttons=DefaultButtonSet.YES_NO,
+				parent,
 			)
-			# Escape, like closing the dialog, means No.
-			question.setFallbackAction(ReturnCode.NO)
-			if question.ShowModal() != ReturnCode.YES:
+			if not again:
 				return []
 			continue
 		notCopied = rejected + wrongPackages
@@ -196,7 +189,7 @@ def chooseAndCopy(parent=None) -> list[int]:
 					"Not DECtalk USB firmware: {files}. "
 					"Choose {package}, Access Solutions' firmware update, or the DTU*.BIN files from it.",
 				).format(files=files, package=firmware.PACKAGE_NAME)
-			MessageDialog.alert(message, TITLE, parent)
+			compat.alert(message, TITLE, parent)
 		if slots:
 			return slots
 
@@ -207,13 +200,12 @@ def afterCopy(slots: list[int], switch: bool = False):
 	that its voices are the modules now installed). Otherwise ask whether to
 	use it now."""
 	import synthDriverHandler
-	from gui.message import MessageDialog, ReturnCode
 
 	synth = synthDriverHandler.getSynth()
 	if switch or (synth is not None and synth.name == SYNTH_NAME):
 		useSynth(slots)
 		return
-	answer = MessageDialog.confirm(
+	useNow = compat.confirm(
 		# Translators: Shown after DECtalk USB speech modules were copied while another synthesizer is in use.
 		_("Speech modules copied: {names}.\n\nUse DECtalk USB (emulated) now?").format(names=moduleNames(slots)),
 		TITLE,
@@ -222,7 +214,7 @@ def afterCopy(slots: list[int], switch: bool = False):
 		# Translators: A button that keeps the current synthesizer.
 		cancelLabel=_("&Later"),
 	)
-	if answer == ReturnCode.OK:
+	if useNow:
 		useSynth(slots)
 
 
@@ -230,17 +222,16 @@ def useSynth(slots: list[int]):
 	"""After copying: start (or restart) DECtalk USB (emulated) with the
 	modules now installed, and say what was installed."""
 	import synthDriverHandler
-	from gui.message import MessageDialog
 
 	names = moduleNames(slots)
 	if synthDriverHandler.setSynth(SYNTH_NAME):
-		MessageDialog.alert(
+		compat.alert(
 			# Translators: Shown after the DECtalk USB firmware was copied and the synthesizer started.
 			_("Speech modules copied: {names}. DECtalk USB (emulated) is now speaking.").format(names=names),
 			TITLE,
 		)
 	else:
-		MessageDialog.alert(
+		compat.alert(
 			_(
 				# Translators: Shown when the DECtalk USB firmware was copied but the synthesizer failed.
 				"Speech modules copied: {names}. "

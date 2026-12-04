@@ -4,6 +4,8 @@
 # The name starts with "_" so that NVDA does not list this package as a
 # synthesizer of its own (synthDriverHandler.getSynthList skips such names).
 
+from __future__ import annotations
+
 from typing import NamedTuple
 
 import addonHandler

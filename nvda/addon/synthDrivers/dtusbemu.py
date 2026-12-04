@@ -16,6 +16,8 @@
 # What the unit does and the values used here were measured on the emulated
 # unit; see docs/HARDWARE.md in libdtusb ("Each time a module starts").
 
+from __future__ import annotations
+
 import array
 import collections
 import math
@@ -42,7 +44,7 @@ from speech.commands import (
 )
 from synthDriverHandler import SynthDriver, VoiceInfo, synthDoneSpeaking, synthIndexReached
 
-from ._dtusbemu import DEFAULT_SPEAKER, MODULES, SPEAKERS, SYNTH_NAME, US_ENGLISH, firmware, firmwareUi
+from ._dtusbemu import DEFAULT_SPEAKER, MODULES, SPEAKERS, SYNTH_NAME, US_ENGLISH, compat, firmware, firmwareUi
 from ._dtusbemu.unit import DLL_PATH, SAMPLE_RATE, Unit, fullSpeed
 
 addonHandler.initTranslation()
@@ -493,7 +495,7 @@ class SynthDriver(SynthDriver):
 				channels=1,
 				samplesPerSec=SAMPLE_RATE,
 				bitsPerSample=16,
-				outputDevice=config.conf["audio"]["outputDevice"],
+				outputDevice=compat.outputDevice(),
 			)
 		except Exception:
 			self._unit.close()

@@ -6,6 +6,8 @@
 # onInstall there, and removes the old folder only when it restarts. So the
 # modules are copied across to the new version now.
 
+from __future__ import annotations
+
 import os
 import shutil
 

@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import zipfile
 import wave
 
@@ -130,6 +131,130 @@ def hasBeep(x):
 	return False
 
 
+def checkCompat():
+	"""compat.py, as an NVDA older than 2025.1 and as a newer one have it: the
+	audio device setting, and the dialogs, with stand-ins for wx and gui shaped
+	like NVDA 2019.3's and 2025.1's."""
+	compat = importlib.import_module("synthDrivers._dtusbemu.compat")
+	buildVersion = sys.modules["buildVersion"]
+	devices = {}
+	for version in ((2019, 3), (2024, 4), (2025, 1), (2026, 3)):
+		buildVersion.version_year, buildVersion.version_major = version
+		devices[version] = compat.outputDevice()
+	buildVersion.version_year, buildVersion.version_major = 2026, 3
+	check(
+		"the audio device comes from speech before 2025.1 and from audio after",
+		devices == {(2019, 3): "device name", (2024, 4): "device name", (2025, 1): "device ID", (2026, 3): "device ID"},
+		str(devices),
+	)
+
+	wx = types.ModuleType("wx")
+	wx.OK, wx.YES, wx.NO, wx.YES_NO, wx.ICON_QUESTION, wx.ICON_INFORMATION, wx.ID_OK = 4, 2, 8, 10, 0x400, 0x800, 5100
+	events = []
+	answers = []
+
+	class Frame:
+		def prePopup(self):
+			events.append("prePopup")
+
+		def postPopup(self):
+			events.append("postPopup")
+
+	gui = types.ModuleType("gui")  # NVDA 2019.3's: no gui.message
+	gui.mainFrame = Frame()
+	gui.isInMessageBox = False
+
+	def messageBox(message, caption, style, parent=None):
+		events.append(("messageBox", style))
+		return answers.pop(0)
+
+	gui.messageBox = messageBox
+
+	class FileDialog:
+		def GetParent(self):
+			return None
+
+		def ShowModal(self):
+			events.append("ShowModal")
+			return wx.ID_OK
+
+	saved = {name: sys.modules.get(name) for name in ("wx", "gui", "gui.message")}
+	sys.modules["wx"], sys.modules["gui"] = wx, gui
+	sys.modules.pop("gui.message", None)
+	try:
+		answers[:] = [wx.YES, wx.NO, wx.YES, wx.OK]
+		yes, no = compat.askYesNo("Browse?", "t"), compat.askYesNo("Browse?", "t")
+		confirmed = compat.confirm("Use it now?", "t", okLabel="&Use it now", cancelLabel="&Later")
+		compat.alert("Copied.", "t")
+		check(
+			"before 2025.1, questions are Windows message boxes with Yes and No, and messages have OK",
+			(yes, no, confirmed) == (True, False, True)
+			and [e for e in events if isinstance(e, tuple)]
+			== [("messageBox", wx.YES_NO | wx.ICON_QUESTION)] * 3 + [("messageBox", wx.OK | wx.ICON_INFORMATION)],
+			str(events),
+		)
+		events.clear()
+		check(
+			"and a file browser is shown between NVDA's prePopup and postPopup",
+			compat.showModal(FileDialog()) == wx.ID_OK and events == ["prePopup", "ShowModal", "postPopup"],
+			str(events),
+		)
+		gui.isInMessageBox = True
+		open_ = compat.isMessageBoxOpen()
+		gui.isInMessageBox = False
+		check("an open message box is seen in gui.isInMessageBox", open_ and not compat.isMessageBoxOpen())
+		check("a settings panel's description is 544 wide", compat.panelDescriptionWidth() == 544)
+
+		# NVDA 2025.1 and later: gui.message.MessageDialog.
+		message = types.ModuleType("gui.message")
+		message.ReturnCode = types.SimpleNamespace(OK=1, CANCEL=2, YES=3, NO=4)
+		message.DefaultButtonSet = types.SimpleNamespace(YES_NO="yes/no")
+		made = []
+
+		class MessageDialog:
+			def __init__(self, parent, text, caption, buttons=None):
+				self.buttons, self.fallback = buttons, None
+				made.append(self)
+
+			def setFallbackAction(self, code):
+				self.fallback = code
+
+			def ShowModal(self):
+				return message.ReturnCode.YES
+
+			@classmethod
+			def confirm(cls, text, caption, parent=None, okLabel=None, cancelLabel=None):
+				events.append(("confirm", okLabel, cancelLabel))
+				return message.ReturnCode.CANCEL
+
+			@classmethod
+			def alert(cls, text, caption, parent=None):
+				events.append("alert")
+
+		message.MessageDialog = MessageDialog
+		message.displayDialogAsModal = lambda dialog: events.append("displayDialogAsModal") or wx.ID_OK
+		message.isModalMessageBoxActive = lambda: True
+		sys.modules["gui.message"] = gui.message = message
+		events.clear()
+		yes = compat.askYesNo("Browse?", "t")
+		later = compat.confirm("Use it now?", "t", okLabel="&Use it now", cancelLabel="&Later")
+		compat.alert("Copied.", "t")
+		shown = compat.showModal(FileDialog())
+		check(
+			"from 2025.1, MessageDialog: Yes and No with Escape meaning No, labelled buttons, and NVDA's own modal display",
+			yes is True and made[0].buttons == "yes/no" and made[0].fallback == message.ReturnCode.NO
+			and later is False and events[:2] == [("confirm", "&Use it now", "&Later"), "alert"]
+			and shown == wx.ID_OK and "displayDialogAsModal" in events and compat.isMessageBoxOpen(),
+			str(events),
+		)
+	finally:
+		for name, module in saved.items():
+			if module is None:
+				sys.modules.pop(name, None)
+			else:
+				sys.modules[name] = module
+
+
 def main():
 	parser = argparse.ArgumentParser()
 	parser.add_argument("--dll", default=os.path.join(ROOT, "build", "cmake", "dtusb.dll"))
@@ -165,8 +290,15 @@ def main():
 	firmwareUi.askLater = lambda chosen=False: asked.append(chosen)
 	driver = importlib.import_module("synthDrivers.dtusbemu")
 
+	unit = importlib.import_module("synthDrivers._dtusbemu.unit")
+	check(
+		"a 64-bit NVDA loads dtusb.dll (a 32-bit one, NVDA 2025 and earlier, loads dtusb32.dll)",
+		os.path.basename(unit.DLL_PATH) == ("dtusb.dll" if sys.maxsize > 2**32 else "dtusb32.dll"),
+		unit.DLL_PATH,
+	)
+
 	# --- firmware handling
-	names = ["DTUUSENG.BIN", "DTUUKENG.BIN", "DTUCSPAN.BIN", "DTULSPAN.BIN", "DTUFRNCH.BIN", "DTUGERMN.BIN"]
+	names =["DTUUSENG.BIN", "DTUUKENG.BIN", "DTUCSPAN.BIN", "DTULSPAN.BIN", "DTUFRNCH.BIN", "DTUGERMN.BIN"]
 	slots = [firmware.identify(os.path.join(args.firmware, n)) for n in names]
 	check("each speech module is recognised by its contents", slots == [1, 2, 3, 4, 5, 6], str(slots))
 	# The rest of the firmware update package, where it is there, and any other file.
@@ -295,6 +427,11 @@ def main():
 	synth = driver.SynthDriver()
 	check("the driver starts", True, f"{time.time() - started:.2f} s")
 	player = synth._player
+	check(
+		"its player is on the device NVDA 2025.1 and later keep in audio",
+		player.outputDevice == "device ID",
+		repr(player.outputDevice),
+	)
 	recorder = Recorder(synthDriverHandler, player)
 	voices = synth.availableVoices
 	check(
@@ -463,6 +600,8 @@ def main():
 	restarted.terminate()
 	errors = [r for r in log.records if r[0] in ("error", "exception")]
 	check("nothing was logged as an error", not errors, str(errors))
+
+	checkCompat()
 
 	failed = results.count(False)
 	print(f"{len(results) - failed} ok, {failed} failed; audio in {os.path.join(work, 'played.wav')}")

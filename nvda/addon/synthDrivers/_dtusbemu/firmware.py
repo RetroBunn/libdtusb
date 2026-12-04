@@ -15,6 +15,8 @@
 # Nothing here needs the emulator or wx, so the settings panel can use it
 # while another synthesizer is running.
 
+from __future__ import annotations
+
 import hashlib
 import os
 import shutil
