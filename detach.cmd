@@ -1,6 +1,6 @@
 @echo off
 rem Unplugs the emulated DECtalk USB, with usbip-win2's usbip.exe.
-rem It stays switched on until dtusbip stops, like the real unit.
+rem It stays switched on until dtusbapp closes, like the real unit.
 setlocal EnableDelayedExpansion
 set "USBIP=%ProgramFiles%\USBip\usbip.exe"
 if not exist "%USBIP%" set "USBIP=usbip.exe"

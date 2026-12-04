@@ -54,17 +54,17 @@ if(MINGW)
 endif()
 
 if(WIN32)
-  # the emulated unit on a serial port (one end of a com0com pair)
-  add_executable(dtcom tools/dtcom.c tools/live.c)
-  target_link_libraries(dtcom PRIVATE dtusb_static winmm)
+  # the emulated unit as a program with a window: in serial mode on a serial
+  # port (one end of a com0com pair), in USB mode a USB device over USB/IP
+  # (for usbip-win2)
+  add_executable(dtusbapp WIN32 tools/dtusbapp.c tools/serial.c tools/usbip.c tools/live.c)
+  target_link_libraries(dtusbapp PRIVATE dtusb_static winmm ws2_32 comdlg32 advapi32)
   if(MINGW)
-    target_link_options(dtcom PRIVATE -static-libgcc -static)
+    target_link_options(dtusbapp PRIVATE -static-libgcc -static)
   endif()
-  # the emulated unit as a USB device, over USB/IP (for usbip-win2)
-  add_executable(dtusbip tools/dtusbip.c tools/live.c)
-  target_link_libraries(dtusbip PRIVATE dtusb_static winmm ws2_32)
-  if(MINGW)
-    target_link_options(dtusbip PRIVATE -static-libgcc -static)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU")
+    # fixed MAX_PATH buffers, as Windows itself uses
+    target_compile_options(dtusbapp PRIVATE -Wno-format-truncation)
   endif()
 endif()
 

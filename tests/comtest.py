@@ -1,10 +1,10 @@
-"""Test dtcom, the emulated DECtalk USB on a serial port, over a com0com pair.
+"""Test dtusbapp's serial mode, the emulated DECtalk USB on a serial port, over a com0com pair.
 
-Starts dtcom on one end of the pair and talks to it from the other end, as
+Starts dtusbapp on one end of the pair and talks to it from the other end, as
 a screen reader would, with pyserial. The audio goes to a WAV file, not the
 speakers, unless --sound is given.
 
-    python tests/comtest.py --dtcom build/cmake/dtcom.exe --unit COM9 --program COM8
+    python tests/comtest.py --dtusbapp build/dtusbapp.exe --unit COM9 --program COM8
 
 Needs a com0com pair that nothing else has open, pyserial
 (pip install pyserial) and the firmware: --firmware, or $DTUSB_FIRMWARE.
@@ -102,27 +102,27 @@ class Port:
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-	parser.add_argument("--dtcom", default=os.path.join("build", "cmake", "dtcom.exe"))
-	parser.add_argument("--unit", default="COM9", help="the end dtcom answers on")
+	parser.add_argument("--dtusbapp", default=os.path.join("build", "dtusbapp.exe"))
+	parser.add_argument("--unit", default="COM9", help="the end dtusbapp answers on")
 	parser.add_argument("--program", default="COM8", help="the end the program opens")
 	parser.add_argument("--firmware", default=os.environ.get("DTUSB_FIRMWARE"))
 	parser.add_argument("--sound", action="store_true", help="play through the sound card (about 15 s)")
 	args = parser.parse_args()
 	if not args.firmware:
 		parser.error("give --firmware or set DTUSB_FIRMWARE")
-	dtcom = os.path.abspath(args.dtcom)
-	if not os.path.isfile(dtcom):
-		parser.error(f"{dtcom} not found: build it first (cmake --build build/cmake)")
+	app = os.path.abspath(args.dtusbapp)
+	if not os.path.isfile(app):
+		parser.error(f"{app} not found: build it first (cmake --build build)")
 
 	work = tempfile.mkdtemp(prefix="comtest")
 	wav_path = os.path.join(work, "out.wav")
-	log_path = os.path.join(work, "dtcom.log")
+	log_path = os.path.join(work, "dtusbapp.log")
 	log = open(log_path, "w")
 	output = [] if args.sound else ["-o", wav_path]
 	unit = subprocess.Popen(
-		[dtcom, "-f", args.firmware, "-s", "none", *output, args.unit],
+		[app, "--headless", "--mode", "serial", "-f", args.firmware, "-s", "none", *output, "--serial", args.unit],
+		stdin=subprocess.PIPE,
 		stderr=log,
-		creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
 	)
 	port = None
 	try:
@@ -132,7 +132,7 @@ def main():
 			banner = f.read()
 		check(
 			f"should use {args.program}" in banner,
-			f"dtcom names the other end of the pair ({banner.strip()})",
+			f"dtusbapp names the other end of the pair ({banner.strip()})",
 		)
 		port = Port(args.program)
 		check(
@@ -220,7 +220,7 @@ def main():
 		port.send(b"[:index mark 11]Still here.[:index mark 12]\v")
 		check(port.wait_for(b"[:index 12]", 5) is not None, "0F returns to normal mode, and speech works")
 
-		# the program closes the port and opens it again; dtcom stays
+		# the program closes the port and opens it again; dtusbapp stays
 		port.close()
 		time.sleep(0.5)
 		port = Port(args.program)
@@ -229,15 +229,15 @@ def main():
 		port.close()
 		port = None
 
-		unit.send_signal(signal.CTRL_BREAK_EVENT)
+		unit.stdin.close()  # closing its input stops it
 		try:
 			code = unit.wait(10)
 		except subprocess.TimeoutExpired:
 			code = None
-		check(code == 0, f"dtcom stops cleanly (exit code {code})")
+		check(code == 0, f"dtusbapp stops cleanly (exit code {code})")
 		log.close()
 		with open(log_path) as f:
-			check("dtcom: stopped" in f.read(), "and says so")
+			check("dtusbapp: stopped" in f.read(), "and says so")
 		if not args.sound:
 			with wave.open(wav_path) as w:
 				frames = w.readframes(w.getnframes())
@@ -255,7 +255,7 @@ def main():
 			log.close()
 	if failures:
 		with open(log_path) as f:
-			print("--- dtcom said:\n" + f.read())
+			print("--- dtusbapp said:\n" + f.read())
 	print(f"{failures} failed" if failures else "all passed")
 	return 1 if failures else 0
 

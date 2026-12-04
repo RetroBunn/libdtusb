@@ -15,7 +15,7 @@ Access Solutions offered the firmware update and the Windows drivers as free dow
 * Drivers for 32-bit Windows Vista and later: [dtusb32_windows8.zip](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Drivers/dtusb32_windows8.zip)
 * Drivers for 64-bit Windows Vista and later: [dtusb64.zip](https://dectalk.nu/Software%20and%20Manuals/Hardware/DECtalk/USB/Drivers/dtusb64.zip)
 
-Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbip`, which hands the emulated unit to Access Solutions' own driver. The drop-in DLLs take the place of the drivers' DLLs, but the driver packages also hold Access Solutions' utility, which works with them.
+Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbapp`'s USB mode, which hands the emulated unit to Access Solutions' own driver. The drop-in DLLs take the place of the drivers' DLLs, but the driver packages also hold Access Solutions' utility, which works with them.
 
 ## Status
 
@@ -70,8 +70,7 @@ This builds:
 | `libdtusb.a` / `dtusb.lib` | static library |
 | `dtusb.dll` / `dtusb.so` | shared library |
 | `dtsay` | command-line speaker |
-| `dtcom` | the emulated unit on a serial port, for programs that speak through one (Windows only) |
-| `dtusbip` | the emulated unit as a USB device, over USB/IP, for Access Solutions' own driver (Windows only) |
+| `dtusbapp` | the emulated unit as a program with a window: on a serial port in serial mode, or a USB device over USB/IP for Access Solutions' own driver in USB mode (Windows only) |
 | `dtusbd.dll` (32-bit build) / `dtusbd64.dll` (64-bit build) | drop-in replacement for the real unit's Windows driver DLL (Windows only) |
 | `dtusb_sapi.dll`, `dtusb_sapi_settings.exe` (MSVC builds) | SAPI 5 voices for every Windows program that uses SAPI, and their settings window (Windows only); see [sapi/README.md](sapi/README.md) |
 | `apitest`, `drivertest`, `armstep`, `dtrun` | tests and debugging tools |
@@ -170,14 +169,28 @@ Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver packag
 
 **JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed in the system folders as above. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
 
-## As a USB device: dtusbip
+## The emulated unit: dtusbapp
 
-`dtusbip` makes the emulated unit a USB device that Windows sees plugged in. Access Solutions' own driver and DLLs then drive it as they would the real unit, and so does any program that supports the DECtalk USB. It works over USB/IP, a protocol for using USB devices across a network:
+`dtusbapp` is the emulated unit as a program, for programs that use a real DECtalk USB: through Access Solutions' own driver in USB mode, or on a serial port in serial mode. Its window has nothing in it but a menu bar, with what a real unit has to be set to by hand. Windows only.
 
-* `dtusbip` is the server, on the same computer;
-* [usbip-win2](https://github.com/vadimgrn/usbip-win2) is the client that attaches the device to Windows.
+| Menu | Item | What it does |
+|---|---|---|
+| Firmware | Load Languages... | Choose speech module files (`DTU*.BIN`) to load into the unit, as its firmware updater does. It switches off and on again with them. |
+| Firmware | Reset | Switch the unit off and on again, as with its volume wheel. |
+| Firmware | Exit | Switch the unit off and close the program. |
+| Settings | Headphone filter | Sound like a real unit's headphone jack (measured). |
+| Settings | Serial/USB switch | Serial or USB: the unit's slide switch. |
+| Settings | Serial port | Off, or the port to answer on in serial mode. |
 
-Windows only.
+* The unit is switched on while the program runs, and says "DECtalk U S B ready". On the real unit, power is switched with the volume wheel, not by plugging it in, so here too plugging it in and out does not switch it on or off: it keeps running, finishes what it was saying, and keeps its replies.
+* The switch can be moved while the unit runs, as on the real unit. Moved to USB, the unit says "U S B mode.", as the real unit's USB chip announces it.
+* The modules it loads are kept in `%APPDATA%\libdtusb\modules`. Until there are any, it runs from those in `C:\ProgramData\libdtusb`, which the SAPI voices and the drop-in DLLs use, and Load Languages copies those across first, so none are lost.
+* The unit's flash settings (saved default language, user dictionary) are kept in the same file as the drop-in DLL's, `%LOCALAPPDATA%\libdtusb\dtusb.nv`. The menus' settings are kept in `%APPDATA%\libdtusb\dtusbapp.ini`.
+* Only one copy runs at a time; starting it again brings the first one forward.
+
+### In USB mode
+
+The unit becomes a USB device that Windows sees plugged in, and Access Solutions' own driver and DLLs drive it as they would the real unit, as does any program that supports the DECtalk USB. It works over USB/IP, a protocol for using USB devices across a network: `dtusbapp` serves the unit on this computer (127.0.0.1, port 3240, bus ID 1-1), and [usbip-win2](https://github.com/vadimgrn/usbip-win2), the client, plugs it into Windows. `dtusbapp` runs usbip-win2's `usbip.exe` itself, to plug the unit in when the switch is at USB and to unplug it when the switch is moved to Serial or the program closes.
 
 Setting up, once (each step needs an administrator):
 
@@ -185,49 +198,20 @@ Setting up, once (each step needs an administrator):
 
    **Not on Windows To Go** (Windows running from a USB drive). usbip-win2's drivers join the USB stack that Windows boots from, and installing it there can stop Windows from booting. Use a computer or virtual machine with Windows on an internal disk.
 2. If libdtusb's drop-in DLLs are installed, delete them from `System32` and `SysWOW64` first. Otherwise programs keep loading them, and never reach the device.
-3. Install Access Solutions' driver package (`dtusb64` for 64-bit Windows) as its own instructions (`README64.TXT`) say: with the unit switched on and plugged in. So start `dtusbip` and attach the unit, as below. Windows lists it in Device Manager under "Other devices" as "DECtalk USB". Open it, choose Update driver, then "Browse my computer for drivers", and give the package's folder. The unit then moves to "Sound, video and game controllers", and the driver's DLLs are copied into place.
+3. Install Access Solutions' driver package (`dtusb64` for 64-bit Windows) as its own instructions (`README64.TXT`) say: with the unit switched on and plugged in. So start `dtusbapp` with the switch at USB. Windows lists the unit in Device Manager under "Other devices" as "DECtalk USB". Open it, choose Update driver, then "Browse my computer for drivers", and give the package's folder. The unit then moves to "Sound, video and game controllers", and the driver's DLLs are copied into place.
 
-Then:
+usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA). While it is running, even in the background, it plugs the unit back in by itself straight after it is unplugged, so exit it before moving the switch to Serial. `attach.cmd` and `detach.cmd`, in the project folder, plug the unit in and out by hand, with `usbip.exe`, if ever needed.
 
-```sh
-dtusbip                              # serve the unit on 127.0.0.1, port 3240
-usbip attach -r 127.0.0.1 -b 1-1     # plug it in (from another window)
-usbip port                           # the port number it was given
-usbip detach -p 1                    # unplug it (that port number)
-```
-
-`attach.cmd` and `detach.cmd`, in the project folder, do the same with usbip-win2's `usbip.exe`, and say what happened. `detach.cmd` finds the port by itself.
-
-usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA), so the commands or the batch files are the accessible way. While that window is running, even in the background, it plugs the unit back in by itself straight after it is unplugged, so exit it before unplugging the unit.
-
-* The unit is switched on when `dtusbip` starts, and says "DECtalk U S B ready" (`-q` leaves that out). It is switched off when `dtusbip` stops. On the real unit, power is switched with the volume wheel, not by plugging it in, so here too attaching and detaching only plug it in and out: it keeps running while detached, finishes what it was saying, and keeps its replies until it is attached again.
-* On USB it behaves as the real unit's EZ-USB chip does, as read from that chip's firmware:
-  * the same descriptors and pipes;
-  * text taken no faster than the unit's 19200-baud link;
-  * replies held until their audio has been heard.
-
-  See docs/HARDWARE.md, "USB mode".
-* It listens on 127.0.0.1 only, so only this computer can attach it. `--listen 0.0.0.0` lets other computers on the network attach it too, and anyone who can reach the port can then.
-* The flash settings file, `-l`, `-a`, `-o`, `-n` and the firmware lookup work as in `dtcom`, below.
+On USB the unit behaves as the real unit's EZ-USB chip does, as read from that chip's firmware: the same descriptors and pipes, text taken no faster than the unit's 19200-baud link, and replies held until their audio has been heard. See docs/HARDWARE.md, "USB mode".
 
 Status: works with usbip-win2 and Access Solutions' 64-bit driver. Their utility (`DTUAPP64.EXE`) and JAWS speak through it. Also checked with its own USB/IP client (`tests/usbiptest.py`).
 
-## On a serial port: dtcom
+### In serial mode
 
-A real DECtalk USB also has a serial mode, where it works like a DECtalk Express on an RS-232 port. `dtcom` puts the emulated unit on one end of a virtual null-modem cable, so that programs that speak through a DECtalk on a serial port can use it. It needs a pair of connected virtual ports, such as a [com0com](https://com0com.sourceforge.net/) pair. Windows only.
+A real DECtalk USB in serial mode works like a DECtalk Express on an RS-232 port. `dtusbapp` answers on one end of a virtual null-modem cable, the port chosen in Settings, Serial port, so that programs that speak through a DECtalk on a serial port can use it from the other end. It needs a pair of connected virtual ports, such as a [com0com](https://com0com.sourceforge.net/) pair: with COM8 and COM9, choose COM9 here and set the program to a DECtalk Express or DECtalk USB on COM8, at 9600 baud. (com0com passes data at any speed unless it is set to emulate the baud rate.)
 
-```sh
-dtcom COM9          # answer on COM9; the program that speaks uses COM8
-dtcom -v COM9       # also show the traffic both ways
-dtcom -l fr COM9    # start in French
-dtcom -a COM9       # sound like the unit's headphone jack (measured)
-dtcom -q COM9       # no announcements when it starts
-```
-
-With a com0com pair, `dtcom` says which port the program should use: the other end of the pair. Set the program to a DECtalk Express or DECtalk USB on that port, at 9600 baud. (com0com passes data at any speed unless it is set to emulate the baud rate.)
-
-* Start `dtcom` before the program, and leave it running. Ctrl+C stops it. The program can close and reopen its port meanwhile.
-* When it starts, the unit says "DECtalk U S B ready", then "R S 232 mode.". The second is what the unit's USB chip announces at power-on in serial mode.
+* When it is switched on in serial mode, the unit says "DECtalk U S B ready", then "R S 232 mode.". The second is what the unit's USB chip announces at power-on in serial mode.
+* The program can close and reopen its port at any time.
 * Replies, such as index marks, go back over the port when the audio they belong to has been heard.
 * Bytes from the program are handled as the unit's USB chip handles them in serial mode (docs/HARDWARE.md, "Serial mode"):
   * Ctrl-C stops speech at once and is answered with XON and `01`;
@@ -238,10 +222,21 @@ With a com0com pair, `dtcom` says which port the program should use: the other e
   * Ctrl-X Ctrl-Y enters a command mode for the chip's own commands.
 
   Binary data, such as a user dictionary, has to go through that command mode's pass-through (`0x0E`), as on a real unit.
-* The unit's flash settings (saved default language, user dictionary) are kept in the same file as the drop-in DLL's, `%LOCALAPPDATA%\libdtusb\dtusb.nv`; `-s FILE` uses another file and `-s none` keeps nothing.
-* `dtcom` holds RTS and DTR on, so a program that waits for CTS, DSR or DCD sees them on. Like the real unit, it never sends XOFF.
-* `-o FILE` writes the audio to a WAV file instead of playing it, and `-n` plays nothing.
-* Firmware is looked up as for `dtsay`.
+* The unit holds RTS and DTR on, so a program that waits for CTS, DSR or DCD sees them on. Like the real unit, it never sends XOFF.
+
+Status: works with JAWS set to a DECtalk Express on the program's end of a com0com pair. Also checked with `tests/comtest.py`.
+
+### Without a window
+
+`dtusbapp --headless` runs the unit without a window, for scripts and the tests, until its standard input is closed (or Ctrl+C, from a console). It uses none of the menus' settings:
+
+```sh
+dtusbapp --headless --mode serial --serial COM9    # serial mode, answering on COM9
+dtusbapp --headless --mode usb                     # USB mode, served on 127.0.0.1:3240
+dtusbapp --headless --mode usb --attach            # and plugged in with usbip-win2
+```
+
+The other options are those of the two console programs it replaces, `dtcom` and `dtusbip`: `-f` for the firmware (looked up as for `dtsay`), `-s FILE` or `-s none` for the flash settings, `-l` for the starting language, `-q` for no announcements, `-a` for the headphone filter, `-o FILE` to write the audio to a WAV file, `-n` for no sound, `--port` and `--listen` for USB/IP, and `-v` to show the traffic. `dtusbapp --help` lists them.
 
 ## NVDA add-on
 
@@ -299,11 +294,11 @@ build/apitest "$DTUSB_FIRMWARE/DTUUSENG.BIN" "$DTUSB_FIRMWARE"   # second argume
 build/drivertest build/dtusbd64.dll "$DTUSB_FIRMWARE"            # the drop-in DLL; silent, about 25 s
 python tests/difftest.py build/armstep.dll 50000                 # needs: pip install unicorn
 python nvda/tests/test_addon.py                                  # the NVDA driver, outside NVDA; needs numpy
-python tests/comtest.py --unit COM9 --program COM8               # dtcom over a com0com pair; needs pyserial
-python tests/usbiptest.py                                        # dtusbip, with its own USB/IP client; installs nothing
+python tests/comtest.py --unit COM9 --program COM8               # dtusbapp's serial mode, over a com0com pair; needs pyserial
+python tests/usbiptest.py                                        # dtusbapp's USB mode, with its own USB/IP client; installs nothing
 ```
 
-`comtest.py` starts `dtcom` itself, on the `--unit` end of the pair, and talks to it from the `--program` end, so nothing else may have either port open. Its audio goes to a WAV file, not the speakers.
+`comtest.py` starts `dtusbapp` itself, on the `--unit` end of the pair, and talks to it from the `--program` end, so nothing else may have either port open. Its audio goes to a WAV file, not the speakers.
 
 `ctest` in a build directory runs `apitest` and `drivertest`. They use the CMake setting `DTUSB_FIRMWARE_DIR`, which defaults to `$DTUSB_FIRMWARE` when CMake is first run; without either, they are left out. To set it later: `cmake -DDTUSB_FIRMWARE_DIR=/path/to/firmware build/cmake`.
 
@@ -332,6 +327,5 @@ libdtusb, including the NVDA add-on, is under the MIT License; see [LICENSE](LIC
 
 ## Possible next steps
 
-* Trying `dtcom` with a screen reader's DECtalk Express driver.
 * Trying the SAPI 5 voices with screen readers' SAPI 5 support, such as NVDA's and JAWS's. Their events (bookmarks, words) are tested only outside SAPI so far, since SAPI reports none when speaking into a file.
 * Trying the drop-in DLL with other screen readers that support the DECtalk USB. It works with JAWS, and so with Fusion, which speaks through JAWS. ZoomText on its own does not use these synthesizers.

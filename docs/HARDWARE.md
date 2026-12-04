@@ -276,7 +276,7 @@ The 8051 firmware is Cypress's EZ-USB "frameworks" code, built with Keil C51. It
 
 * **Reply buffer:** what the speech processor sends lands in a 512-byte ring at `0x141C`, which holds 511. While it is full, the 8051 sets port C bit 2 to hold the speech processor back. Reading it empty gives `0xFF`, which is why `0xFF` ends a pipe 3 answer.
 * **Sending to the speech processor** (`0x0FEE`): one byte at a time at 19200 baud, each once the speech processor's ready line (port C bit 3) is low, or after a timeout. Text on EP2 goes out this way, and the 8051 takes the next EP2 packet only when it has sent all of the last one, so the host can write no faster than the link.
-* **Each pass of `TD_Poll`** handles, in order: one EP4 packet (commands), one EP2 packet (text), and one EP6 request, which it takes only while an EP6 IN buffer is free. EP6 IN and OUT are double-buffered (`USBPAIR` is `0x24`). Each request arms exactly one IN packet. The 8051 does not look at a request's length, so a zero-length one is answered by whatever byte the buffer still holds (`dtusbip` takes the last request's).
+* **Each pass of `TD_Poll`** handles, in order: one EP4 packet (commands), one EP2 packet (text), and one EP6 request, which it takes only while an EP6 IN buffer is free. EP6 IN and OUT are double-buffered (`USBPAIR` is `0x24`). Each request arms exactly one IN packet. The 8051 does not look at a request's length, so a zero-length one is answered by whatever byte the buffer still holds (`dtusbapp` takes the last request's).
 * **Control requests** are the frameworks' standard ones. The frameworks switch on `bRequest` alone. Vendor requests stall, except the EZ-USB core's own `0xA0`. String descriptors are copied by the firmware, which limits them by the low byte of `wLength` only.
 * **Announcements:** when the switch moves from serial to USB while the unit runs, the 8051 sends "U S B mode." and Ctrl-K to the speech processor. At power-on in USB mode it sends nothing.
 
@@ -386,10 +386,12 @@ The utility is `dtuapp.exe` (2005, 32-bit) or `DTUAPP64.EXE` (2010).
 
 ### Bridges
 
-Two programs put the emulated unit where Access Solutions' own software, or any other, can reach it. Both follow the 8051 firmware as described above (without running it), and both hold each reply until its audio has played.
+`dtusbapp` puts the emulated unit where Access Solutions' own software, or any other, can reach it, in the mode its slide switch is set to. It follows the 8051 firmware as described above (without running it), and holds each reply until its audio has played.
 
-* `tools/dtusbip.c`: the unit as a USB device, over USB/IP. With a USB/IP client such as usbip-win2, Windows sees a DECtalk USB plugged in, and `dtusb.sys` and `dtusbd.dll` drive it. `tests/usbiptest.py` is a client that checks it without installing anything.
-* `tools/dtcom.c`: the unit in serial mode, on one end of a virtual null-modem pair such as com0com. `tests/comtest.py` checks it.
+* `tools/usbip.c`, USB mode: the unit as a USB device, over USB/IP. With a USB/IP client such as usbip-win2, Windows sees a DECtalk USB plugged in, and `dtusb.sys` and `dtusbd.dll` drive it. `tests/usbiptest.py` is a client that checks it without installing anything.
+* `tools/serial.c`, serial mode: the unit on one end of a virtual null-modem pair such as com0com. `tests/comtest.py` checks it.
+
+As on the real unit, the switch can be moved while the unit runs. Moved to USB, the 8051 sends "U S B mode." on, and `dtusbapp` does the same. Whether the 8051 announces a move to serial is not known, so `dtusbapp` does not.
 
 ## What is approximate
 
@@ -400,7 +402,6 @@ Two programs put the emulated unit where Access Solutions' own software, or any 
   * the link-speed commands are ignored;
   * a stop sends two Ctrl-Cs (`dtusb_stop()`) where the 8051 sends one;
   * the 8051's timeouts are not modelled;
-  * the mode switch cannot move while the unit runs;
-  * `dtusbip` takes the next EP2 packet while fewer than 44 bytes are waiting for the link (what it sends in 23 ms), not only once all of them have gone. The emulated link's progress is only known after each 23 ms buffer of sound, so waiting for every byte would hold a program that sends one byte per packet, as the 64-bit DLL does, to one byte per 23 ms: over a second for a screen reader's phrase. Text still goes no faster than 19200 baud.
+  * `dtusbapp` takes the next EP2 packet while fewer than 44 bytes are waiting for the link (what it sends in 23 ms), not only once all of them have gone. The emulated link's progress is only known after each 23 ms buffer of sound, so waiting for every byte would hold a program that sends one byte per packet, as the 64-bit DLL does, to one byte per 23 ms: over a second for a screen reader's phrase. Text still goes no faster than 19200 baud.
 * **Sample rate:** libdtusb outputs 11025 Hz, while the hardware plays at 11029.4 Hz. The difference is 0.04%, far below what anyone can hear.
 * **Analog output:** reproduced by the measured filter above, from one recording.

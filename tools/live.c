@@ -321,6 +321,23 @@ void live_shutdown(void)
 
 dtusb_language live_language(void) { return language; }
 
+int live_on(void) { return thread != NULL; }
+
+void live_set_filter(int on)
+{
+    EnterCriticalSection(&cs);
+    opt.analog = on;
+    if (unit) dtusb_set_output_filter(unit, on);
+    LeaveCriticalSection(&cs);
+}
+
+void live_set_firmware(const char *path)
+{
+    static char copy[MAX_PATH];
+    snprintf(copy, sizeof copy, "%s", path ? path : "");
+    opt.firmware = copy;
+}
+
 void live_write(const void *p, size_t n)
 {
     if (!n) return;

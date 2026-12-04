@@ -38,6 +38,13 @@ void live_shutdown(void);
 
 /* Language the unit came up in, valid after live_power(1). */
 dtusb_language live_language(void);
+/* Nonzero while the unit is switched on. */
+int live_on(void);
+/* The headphone-jack output filter, at once (and at the next power-on). */
+void live_set_filter(int on);
+/* The speech modules the unit runs from the next power-on: a module or a
+ * folder of them, as live_options.firmware. */
+void live_set_firmware(const char *path);
 
 /* Bytes for the unit, as over its serial link. */
 void live_write(const void *p, size_t n);

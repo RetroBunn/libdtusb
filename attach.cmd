@@ -1,6 +1,7 @@
 @echo off
 rem Plugs the emulated DECtalk USB in, with usbip-win2's usbip.exe.
-rem Start dtusbip first: it switches the unit on.
+rem dtusbapp plugs it in itself in USB mode; this is for doing it by hand.
+rem Start dtusbapp first, with its switch at USB.
 setlocal
 set "USBIP=%ProgramFiles%\USBip\usbip.exe"
 if not exist "%USBIP%" set "USBIP=usbip.exe"
@@ -15,7 +16,7 @@ if not errorlevel 1 (
 if errorlevel 1 (
     echo.
     echo The DECtalk USB was not plugged in.
-    echo If it cannot connect, start dtusbip first.
+    echo If it cannot connect, start dtusbapp first, with its switch at USB.
     echo If access is denied, run this file as administrator.
 )
 

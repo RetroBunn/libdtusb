@@ -1,10 +1,10 @@
-"""Test dtusbip, the emulated DECtalk USB over USB/IP, without installing
+"""Test dtusbapp's USB mode, the emulated DECtalk USB over USB/IP, without installing
 anything: this script is the USB/IP client. It enumerates the device as
 Windows would, then drives its pipes as Access Solutions' driver and DLL do
 (text on EP2, commands on EP4, a poll request on EP6 OUT and the answer on
 EP6 IN).
 
-    python tests/usbiptest.py --dtusbip build/cmake/dtusbip.exe
+    python tests/usbiptest.py --dtusbapp build/dtusbapp.exe
 
 Needs the firmware: --firmware, or $DTUSB_FIRMWARE. The audio goes to a
 WAV file, not the speakers.
@@ -164,24 +164,24 @@ class Client:
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-	parser.add_argument("--dtusbip", default=os.path.join("build", "cmake", "dtusbip.exe"))
+	parser.add_argument("--dtusbapp", default=os.path.join("build", "dtusbapp.exe"))
 	parser.add_argument("--port", type=int, default=32400, help="TCP port for the test server")
 	parser.add_argument("--firmware", default=os.environ.get("DTUSB_FIRMWARE"))
 	args = parser.parse_args()
 	if not args.firmware:
 		parser.error("give --firmware or set DTUSB_FIRMWARE")
-	exe = os.path.abspath(args.dtusbip)
+	exe = os.path.abspath(args.dtusbapp)
 	if not os.path.isfile(exe):
-		parser.error(f"{exe} not found: build it first (cmake --build build/cmake)")
+		parser.error(f"{exe} not found: build it first (cmake --build build)")
 
 	work = tempfile.mkdtemp(prefix="usbiptest")
 	wav_path = os.path.join(work, "out.wav")
-	log_path = os.path.join(work, "dtusbip.log")
+	log_path = os.path.join(work, "dtusbapp.log")
 	log = open(log_path, "w")
 	server = subprocess.Popen(
-		[exe, "-f", args.firmware, "-s", "none", "-o", wav_path, "-p", str(args.port)],
+		[exe, "--headless", "--mode", "usb", "-f", args.firmware, "-s", "none", "-o", wav_path, "--port", str(args.port)],
+		stdin=subprocess.PIPE,
 		stderr=log,
-		creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
 	)
 	c = None
 	try:
@@ -229,7 +229,7 @@ def main():
 		status, d = c.control(0x80, 0, 0, 0, 2)
 		check(status == 0 and d == b"\0\0", "get status: bus powered, no remote wakeup")
 
-		time.sleep(2.5)  # "DECtalk U S B ready", from when dtusbip switched it on
+		time.sleep(2.5)  # "DECtalk U S B ready", from when dtusbapp switched it on
 		c.read_until(b"\xfe", 0.3)  # whatever is waiting
 
 		# EZ-USB commands and the EP6 requests
@@ -330,17 +330,17 @@ def main():
 		c = None
 		time.sleep(0.5)
 
-		server.send_signal(signal.CTRL_BREAK_EVENT)
+		server.stdin.close()  # closing its input stops it
 		try:
 			code = server.wait(10)
 		except subprocess.TimeoutExpired:
 			code = None
-		check(code == 0, f"dtusbip stops cleanly (exit code {code})")
+		check(code == 0, f"dtusbapp stops cleanly (exit code {code})")
 		log.close()
 		with open(log_path) as f:
 			text = f.read()
 		check(text.count("attached:") == 2 and text.count("detached:") == 2, "two attaches and detaches logged")
-		check(text.count("switched on (") == 1, "switched on once, when dtusbip started")
+		check(text.count("switched on (") == 1, "switched on once, when dtusbapp started")
 		with wave.open(wav_path) as w:
 			frames = w.readframes(w.getnframes())
 			seconds = w.getnframes() / 11025
@@ -355,7 +355,7 @@ def main():
 			log.close()
 	if failures:
 		with open(log_path) as f:
-			print("--- dtusbip said:\n" + f.read())
+			print("--- dtusbapp said:\n" + f.read())
 	print(f"{failures} failed" if failures else "all passed")
 	return 1 if failures else 0
 
