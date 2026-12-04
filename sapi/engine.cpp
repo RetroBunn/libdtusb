@@ -287,8 +287,9 @@ private:
 
         bool commands = setting_dword(L"AcceptCommands", 0) != 0;
         bool filter = setting_dword(L"OutputFilter", 0) != 0;
-        /* DECtalk's classic voices, [:mode reading on], which is how the
-         * unit starts; off is the engine's own default sound. Sent before
+        /* DECtalk's classic intonation and phrasing, [:mode reading on],
+         * which is how the unit starts; off uses the engine's newer rules,
+         * with stronger pitch accents. The voices are the same. Sent before
          * every utterance, so a command in the text cannot carry it over. */
         bool classic = setting_dword(L"ClassicVoices", 1) != 0;
         DWORD inflection = setting_dword(L"Inflection", 50);

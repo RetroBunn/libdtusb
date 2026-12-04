@@ -256,7 +256,7 @@ The firmware is not part of the add-on. While none is installed, NVDA says that 
 * **Pitch, inflection:** relative to each speaker's own pitch and range.
 * **Volume:** uses the unit's own volume control.
 * **Output filter:** an option for the headphone-jack sound.
-* **Enable classic voices:** on at first, as on a real unit. Off gives the speech engine's own default sound (`[:mode reading off]`).
+* **Enable classic voices:** on at first, as on a real unit: DECtalk's classic intonation and phrasing (`[:mode reading on]`). Off uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way; see "Reading mode" in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 

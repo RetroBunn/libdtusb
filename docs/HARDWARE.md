@@ -145,6 +145,85 @@ Other commands, as measured on the emulated unit:
 * `[:index mark n]` works up to 32767. Larger values wrap (65535 is reported as −1).
 * Latin-1 text is understood: in German, `über` and `Straße` produce output identical to `ueber` and `Strasse`.
 
+## The speech engine
+
+The speech modules run DECtalk, the text-to-speech engine Digital Equipment Corporation developed and Fonix later owned. `VERS.H` in the firmware update gives the engine version as `0x463C`, DECtalk 4.63. Two sets of DECtalk source code show how the modules were made: "Ad 2", an advanced-development beta of DECtalk 5.0 from 2003–04, which one of DECtalk's original developers shared on the DECtalk mailing list in 2015, and the source of DECtalk 4.63, which a former Fonix employee shared in 2022. They are the sources the DECtalk community's revival project, [dectalk/dectalk](https://github.com/dectalk/dectalk), is built from. Nothing from either is included with libdtusb; what follows compares them with the firmware, and with what the emulated unit does.
+
+### A build for Access Solutions
+
+The 4.63 source has an `ACCESS_SOLUTIONS` build switch. With it, the engine starts with citation mode and reading mode on (`MODE_CITATION | MODE_READING`), and US English takes its speakers from a file of its own, `P_us_vdf1mikeC.h`, rather than the standard one.
+
+The US module's speaker tables (below) are that file: of the 667 values it gives the nine speakers in both tables, all but 20 are the same in the firmware. Of those 20, 16 are output gains, which that source compiles in only with `FP_VTM` and the firmware does not have, and 4 are Paul's smoothness and `NF`, in both tables. The firmware's speaker records are also shorter than that source's (38 values, against 50). So the firmware was built from a slightly different revision of 4.63 than the one that survives.
+
+### Klatt, not HLSyn
+
+DECtalk 5.0 brought a pseudo-articulatory voice model, HLSyn, based on work by Ken Stevens and colleagues at Sensimetrics; earlier versions use the Klatt formant model. The firmware's speaker records carry HLSyn's fields, from Ad 2's record layout, and `[:dv]` accepts their names (`ago`, `agvo`, `aguo`, `chink`, `oq`), but they do nothing. On the emulated unit, Paul's speech is identical whatever those five are set to, even at extremes such as `[:dv ago 2000]` or `[:dv chink 60]`, apart from starting a few samples later because a longer command takes longer to arrive; every Klatt parameter tried (`br`, `lx`, `ri`, `gv`, `pr`) changes it. The DECtalk USB synthesizes with the Klatt model.
+
+### Reading mode
+
+`[:mode reading on]` is the unit's default, as the Access Solutions build sets it. Some call it "classic voices", but in the 4.63 source it changes the prosody, not the voices:
+
+* English intonation comes from the classic rules (`phinton_classic`) instead of the newer ones (`phinton`).
+* The sentence parser (`ls_task_parse_sentence`) is skipped, so it adds no phrase breaks of its own.
+* Pitch accents are half the size: with the mode off, the impulse of each pitch command is doubled.
+* The /t/ at the start of "to" after a syllable is flapped.
+
+On the emulated unit, speech with `[:mode reading on]` is identical, sample for sample, to an untouched unit's. With `[:mode reading off]`, every speaker's median pitch is 1–2% higher and moves more, the timing is unchanged, and the sound is slightly brighter. Ad 2 has no reading mode.
+
+### Voice parameters
+
+`[:dv]` sets the current speaker's parameters, by the names below. The unit does not report them: no form of query (`[:dv ?]`, `[:dv ap ?]`, `[:dv]`) gets a reply. `[:dv save]` copies the current speaker into Val (`[:nv]`), the voice slot for a custom voice.
+
+Each speaker is a record of 38 little-endian 16-bit values, in this order. The meanings are from the comments in the DECtalk source, and for the HLSyn fields from the DECtalk 5.0 readme.
+
+| `[:dv]` | Field | Meaning |
+|---|---|---|
+| `sx` | SEX | 1 male, 0 female |
+| `sm` | SM | smoothness: spectral tilt offset, in % |
+| `as` | AS | assertiveness: the final pitch fall, in % |
+| `ap` | AP | average pitch, in Hz |
+| `pr` | PR | pitch range, in % of Paul's |
+| `br` | BR | breathiness, in dB |
+| `ri` | RI | richness: the glottal open phase is 100 − RI % of each period |
+| `nf` | NF | samples added to the open phase |
+| none | LA | laryngealization, in %: pitch jitter |
+| `hs` | HS | head size, in % of normal for the sex |
+| `f4`, `b4` | F4, B4 | frequency and bandwidth of the 4th cascade formant, in Hz |
+| `f5`, `b5` | F5, B5 | the same for the 5th |
+| `f7`, `f8` | F7, F8 | frequencies of the 4th and 5th parallel formants, in Hz |
+| `gf` | GF | gain of the frication source, in dB |
+| `gh` | GH | gain of the aspiration source, in dB |
+| `gv` | GV | gain of the voicing source, in dB |
+| `gn` | GN | gain into the nasal pole pair, in dB |
+| `g1`–`g4` | G1–G4 | gains into the 5th, 4th, 3rd and 2nd cascade formants, in dB |
+| `g5` | LO | loudness: gain into the 1st cascade formant, in dB |
+| `ft` | FT | pitch-dependent spectral tilt, in % |
+| `bf` | BF | baseline pitch fall, in Hz |
+| `lx` | LX | lax vocal folds next to voiceless sounds, which makes them breathy |
+| `qu` | QU | quickness of larynx gestures, in % |
+| `hr` | HR | hat-pattern pitch rise, in Hz |
+| `sr` | SR | stress-rise pitch impulse, in Hz |
+| `ago` | AGO | HLSyn: glottal opening for sonorants, in mm² × 100 |
+| `agvo` | AGVO | HLSyn: glottal opening for voiced obstruents, between AGO and AGUO |
+| `aguo` | AGUO | HLSyn: glottal opening for unvoiced obstruents, typically above 1100 |
+| none | UNVOW | HLSyn: glottal opening for unstressed vowels |
+| `chink` | CHINK | HLSyn: area of the chink, a leak at the end of the vocal folds, 0–60 (0.6 mm²) |
+| `oq` | OQ | HLSyn: open quotient, the base share of each cycle the folds are open |
+| none | | output gain, 0 throughout |
+
+### Speaker tables
+
+`DTUUSENG.BIN` holds two tables of nine records, one after the other, with the speakers in the order Paul, Betty, Harry, Frank, Kit, Ursula, Rita, Wendy, Dennis:
+
+* `0x7C468`–`0x7C713`: the voices for 8 kHz output (`paul_8` and so on in the source). The unit runs at 11,025 Hz.
+* `0x7C714`–`0x7C9BF`: the standard voices, which the unit uses.
+
+Paul's standard record: SEX 1, SM 50, AS 100, AP 122, PR 100, BR 0, RI 25, NF 10, LA 0, HS 100, F4 3300, B4 260, F5 3650, B5 330, F7 3350, F8 3850, GF 55, GH 55, GV 60, GN 71, G1 71, G2 65, G3 65, G4 66, LO 70, FT 73, BF 18, LX 0, QU 40, HR 18, SR 25, AGO 400, AGVO 800, AGUO 2100, UNVOW 0, CHINK 50, OQ 0, gain 0.
+
+In the Access Solutions source, some speakers' lists leave out entries near the end, so the values after them are stored one or more fields early: every 8 kHz speaker and the standard Paul and Betty have no UNVOW entry, and the standard Harry and Frank have none of UNVOW, CHINK and OQ. Paul's "CHINK 50" above is his open quotient. Only HLSyn fields are affected, and the unit does not use them, so it makes no difference to the sound.
+
+The pitch values in the standard table (AP and PR) are the ones the NVDA add-on and the SAPI voices start from for US English.
+
 ## Audio
 
 ### SSI

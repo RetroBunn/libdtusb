@@ -423,8 +423,9 @@ class SynthDriver(SynthDriver):
 		BooleanDriverSetting(
 			"classicVoices",
 			# Translators: A DECtalk USB (emulated) voice setting: DECtalk's classic
-			# voices, as the unit starts; off is the speech engine's own default
-			# sound. No access key: every letter of it is taken on that page.
+			# intonation and phrasing, as the unit starts; off uses the engine's newer
+			# rules. The voices are the same. No access key: every letter of it is
+			# taken on that page.
 			_("Enable classic voices"),
 			availableInSettingsRing=False,
 			defaultVal=True,
@@ -734,7 +735,8 @@ class SynthDriver(SynthDriver):
 		return self._classicVoices
 
 	def _set_classicVoices(self, on: bool):
-		"""DECtalk's classic voices: [:mode reading on], which is how the unit
-		starts; off is the speech engine's own default sound."""
+		"""DECtalk's classic intonation and phrasing: [:mode reading on], which
+		is how the unit starts. Off uses the engine's newer rules, with stronger
+		pitch accents; the voices are the same."""
 		self._classicVoices = bool(on)
 		self._needSettings = True

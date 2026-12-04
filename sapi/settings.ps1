@@ -481,13 +481,13 @@ $filter.Text = 'Sound like the real unit''s &headphone jack'
 $filter.AccessibleName = 'Sound like the real unit''s headphone jack'
 $filter.AccessibleDescription = 'Shapes the sound as measured from a real DECtalk USB: less bass, a little more presence. Off gives the samples the unit''s chip makes.'
 $filter.Location = New-Object Drawing.Point(12, 52); $filter.AutoSize = $true
-# On by default, as the unit starts: DECtalk's classic voices, the unit's
-# [:mode reading on]. Off is the speech engine's own default sound.
+# On by default, as the unit starts: DECtalk's classic intonation and
+# phrasing, the unit's [:mode reading on]. Off uses the engine's newer rules.
 $classicVoices = New-Object Windows.Forms.CheckBox
 $classicVoices.Name = 'classicVoices'
 $classicVoices.Text = '&Enable classic voices'
 $classicVoices.AccessibleName = 'Enable classic voices'
-$classicVoices.AccessibleDescription = 'On by default, as a real unit starts: DECtalk''s classic voices. Off gives the speech engine''s own default sound.'
+$classicVoices.AccessibleDescription = 'On by default, as a real unit starts: DECtalk''s classic intonation and phrasing. Off uses the engine''s newer rules, with stronger pitch accents. The voices are the same either way.'
 $classicVoices.Location = New-Object Drawing.Point(12, 80); $classicVoices.AutoSize = $true
 $inflLabel = New-Object Windows.Forms.Label
 $inflLabel.Text = '&Inflection:'; $inflLabel.AutoSize = $true; $inflLabel.Location = New-Object Drawing.Point(12, 114)
