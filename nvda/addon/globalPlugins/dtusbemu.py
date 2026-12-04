@@ -16,7 +16,7 @@ from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH, NVDASettingsDialog, Set
 from logHandler import log
 
 try:
-	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, firmware, firmwareUi, moduleNames
+	from synthDrivers._dtusbemu import MODULES, SYNTH_NAME, firmware, firmwareUi
 except ImportError:
 	firmware = None
 
@@ -33,10 +33,11 @@ class DECtalkUSBPanel(SettingsPanel):
 		self.panelDescription = _(
 			# Translators: Introduction in the DECtalk USB settings category.
 			"DECtalk USB (emulated) runs the speech modules of Access Solutions' DECtalk USB "
-			"firmware, which are not included with the add-on. Each module is one language: "
-			"DTUUSENG.BIN is US English, and the other DTU*.BIN files are the other languages. "
+			"firmware, which are not included with the add-on. Add the firmware update, {package}, "
+			"to install all six languages, or only the module files you want from it: each "
+			"DTU*.BIN file is one language, DTUUSENG.BIN being US English. "
 			"Modules you add are copied into {folder}; press OK or Apply to start using them.",
-		).format(folder=firmware.folderPath())
+		).format(package=firmware.PACKAGE_NAME, folder=firmware.folderPath())
 		intro = sHelper.addItem(wx.StaticText(self, label=self.panelDescription))
 		intro.Wrap(self.scaleSize(PANEL_DESCRIPTION_WIDTH))
 
@@ -55,7 +56,7 @@ class DECtalkUSBPanel(SettingsPanel):
 		self._removeButton = buttons.addButton(self, label=_("&Remove speech module"))
 		self._removeButton.Bind(wx.EVT_BUTTON, self._onRemove)
 		# Translators: A button that opens the folder the DECtalk USB speech modules are kept in.
-		openButton = buttons.addButton(self, label=_("Open the DTUSB &folder"))
+		openButton = buttons.addButton(self, label=_("Open the firmware &folder"))
 		openButton.Bind(wx.EVT_BUTTON, self._onOpenFolder)
 		sHelper.addItem(buttons)
 
@@ -119,7 +120,7 @@ class DECtalkUSBPanel(SettingsPanel):
 		answer = MessageDialog.confirm(
 			_(
 				# Translators: Asks whether to remove a DECtalk USB speech module.
-				"Remove {module}? {file} is deleted from the DTUSB folder. "
+				"Remove {module}? {file} is deleted from the firmware folder. "
 				"You can add it again later from the firmware.",
 			).format(module=module.name, file=module.fileName),
 			firmwareUi.TITLE,
@@ -168,31 +169,16 @@ class DECtalkUSBPanel(SettingsPanel):
 def _afterChange(added: list[int]):
 	"""Once the settings dialog has saved: use the modules now installed,
 	where added are the ones just copied."""
+	if added:
+		firmwareUi.afterCopy(added)
+		return
 	import synthDriverHandler
-	from gui.message import MessageDialog, ReturnCode
 
 	synth = synthDriverHandler.getSynth()
 	if synth is not None and synth.name == SYNTH_NAME:
-		# Restart it, so that its voices are the modules now installed.
-		if added:
-			firmwareUi.useSynth(added)
-		elif not synthDriverHandler.setSynth(SYNTH_NAME):
+		# Restart it, so that its voices are the modules still installed.
+		if not synthDriverHandler.setSynth(SYNTH_NAME):
 			log.error("dtusbemu: restarting after removing speech modules failed")
-		return
-	if not added:
-		return
-	slots = added
-	answer = MessageDialog.confirm(
-		# Translators: Shown after DECtalk USB speech modules were copied from the settings dialog.
-		_("Speech modules copied: {names}.\n\nUse DECtalk USB (emulated) now?").format(names=moduleNames(slots)),
-		firmwareUi.TITLE,
-		# Translators: A button that switches NVDA to DECtalk USB (emulated).
-		okLabel=_("&Use it now"),
-		# Translators: A button that keeps the current synthesizer.
-		cancelLabel=_("&Later"),
-	)
-	if answer == ReturnCode.OK:
-		firmwareUi.useSynth(slots)
 
 
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
@@ -206,6 +192,11 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			return
 		if DECtalkUSBPanel not in NVDASettingsDialog.categoryClasses:
 			NVDASettingsDialog.categoryClasses.append(DECtalkUSBPanel)
+		# Each time the add-on is loaded without speech modules (the first time
+		# being when NVDA starts just after it was installed), offer to browse
+		# for them.
+		if not firmware.installed():
+			firmwareUi.askLater()
 
 	def terminate(self):
 		try:

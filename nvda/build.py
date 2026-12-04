@@ -59,7 +59,12 @@ def main():
 
 	with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
 		for folder, subfolders, files in os.walk(ADDON):
-			subfolders[:] = sorted(d for d in subfolders if d != "__pycache__")
+			# Never the speech modules, if a firmware folder is there: they are
+			# Access Solutions' firmware, which the add-on does not include.
+			inSynthDrivers = os.path.relpath(folder, ADDON) == "synthDrivers"
+			subfolders[:] = sorted(
+				d for d in subfolders if d != "__pycache__" and not (inSynthDrivers and d == "firmware")
+			)
 			for name in sorted(files):
 				if name.endswith((".pyc", ".dll")):
 					continue

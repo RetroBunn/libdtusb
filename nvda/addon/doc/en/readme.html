@@ -12,31 +12,23 @@ It runs the unit's own speech-module firmware on emulated hardware, so the
 voice is the unit's own, not an imitation of it.</p>
 
 <h2>Getting the firmware</h2>
-<p>The firmware belongs to Access Solutions and is not included with the
-add-on. You need the speech modules from the DECtalk USB firmware update:
-DTUUSENG.BIN (US English), DTUUKENG.BIN (UK English), DTUCSPAN.BIN
-(Castilian Spanish), DTULSPAN.BIN (Latin American Spanish), DTUFRNCH.BIN
-(French) and DTUGERMN.BIN (German). Each module is one language. Install
-only the ones you want: DTUUSENG.BIN alone gives you US English and nothing
-else. There are two ways to install them:</p>
+<p>The firmware belongs to Access Solutions and is not included with the add-on. You need their DECtalk USB firmware update for version 2.13, dtufirm_v213.zip, which the DECtalk Archive keeps.</p>
+<p>Choose the zip file itself to install all six languages at once. The add-on checks that it is the right one: if it is another version or a damaged download, you are told so and asked whether you want to browse for the right one.</p>
+<p>To install only some languages, take the speech modules you want out of the zip and choose those instead: DTUUSENG.BIN (US English), DTUUKENG.BIN (UK English), DTUCSPAN.BIN (Castilian Spanish), DTULSPAN.BIN (Latin American Spanish), DTUFRNCH.BIN (French) and DTUGERMN.BIN (German). Each module is one language: DTUUSENG.BIN alone gives you US English and nothing else.</p>
+<p>There are three ways to install the firmware:</p>
 <ul>
-<li>Choose DECtalk USB (emulated) in NVDA's Select Synthesizer dialog
-(NVDA+Control+S). Without the firmware, NVDA reports that the synthesizer
-could not be loaded and keeps your current one. You are then asked to choose
-the module files.</li>
+<li>When NVDA starts and the add-on has no firmware, which includes the first time after you install it, you are told that no firmware files have been found and asked whether you want to browse for them. Choose Yes, then choose dtufirm_v213.zip or the module files.</li>
+<li>Choose DECtalk USB (emulated) in NVDA's Select Synthesizer dialog (NVDA+Control+S). Without the firmware, NVDA reports that the synthesizer could not be loaded and keeps your current one, and you are then asked the same question.</li>
 <li>Open NVDA's settings (NVDA+Control+G), go to the DECtalk USB category,
-and press "Add speech modules". Choose the module files, then press OK or
-Apply to start using them.</li>
+and press "Add speech modules". Choose dtufirm_v213.zip or the module files, then press OK or Apply to start using them.</li>
 </ul>
 <p>In the file browser you can choose one file, or several at once with
-Control or Shift. The modules are copied into a folder called DTUSB in
-NVDA's user configuration folder. That folder is inside the portable folder
-for a portable copy of NVDA, so a portable copy keeps its DECtalk USB.
+Control or Shift. The modules are copied into the add-on's own folder, in synthDrivers\firmware, so they go wherever the add-on goes: a portable copy of NVDA keeps them, an update of the add-on carries them over, and removing the add-on removes them too.
 Modules are recognised by their contents, so renamed files work too. Adding
 a module for a language that is already installed replaces it.</p>
 <p>To remove a language, select it in the list of installed speech modules
 in the DECtalk USB category, press "Remove speech module", and confirm. Its
-file is deleted from the DTUSB folder. Press OK or Apply and, if DECtalk USB
+file is deleted from the firmware folder. Press OK or Apply and, if DECtalk USB
 (emulated) is your current synthesizer, it restarts without that language.
 While DECtalk USB (emulated) is your current synthesizer, its last module
 cannot be removed; choose another synthesizer first.</p>

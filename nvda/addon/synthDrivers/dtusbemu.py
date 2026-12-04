@@ -450,7 +450,7 @@ class SynthDriver(SynthDriver):
 		# saving settings that a failed driver would leave behind.
 		installed = firmware.installed()
 		if not installed:
-			firmwareUi.askLater()
+			firmwareUi.askLater(chosen=True)
 			raise RuntimeError(f"No DECtalk USB speech modules are installed in {firmware.folderPath()}")
 		super().__init__()
 		try:

@@ -247,7 +247,7 @@ cmake --build build/cmake            # the 64-bit MinGW dtusb.dll
 python nvda/build.py                 # writes build/dtusbemu-<version>.nvda-addon
 ```
 
-The firmware is not part of the add-on. NVDA asks for it when the synthesizer is first chosen. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose the module files themselves. Each one is a language, so `DTUUSENG.BIN` alone gives US English only. The modules are copied into a `DTUSB` folder in NVDA's configuration folder. For a portable copy, that folder is inside the portable folder.
+The firmware is not part of the add-on. While none is installed, NVDA says that no firmware files have been found, when it starts and when the synthesizer is chosen, and asks whether to browse for the module files. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose Access Solutions' firmware update itself, `dtufirm_v213.zip`, which installs all six languages, or module files taken from it: each is one language, so `DTUUSENG.BIN` alone gives US English only. A zip is accepted when it holds the six modules of firmware 2.13, checked by their SHA-256, whatever the zip is called. Another version or a damaged download is turned away, with an offer to browse for the right one. The modules are copied into the add-on's own folder, in `synthDrivers\firmware`, so they go wherever the add-on goes: a portable copy keeps them, an update of the add-on carries them over, and removing the add-on removes them.
 
 * **Voice:** one entry per installed module (language).
 * **Variant:** the DECtalk speaker (Paul, Betty, Harry, and so on).

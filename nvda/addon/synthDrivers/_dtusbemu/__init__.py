@@ -13,11 +13,12 @@ addonHandler.initTranslation()
 #: The synthesizer's name, which is also the driver module's name.
 SYNTH_NAME = "dtusbemu"
 
-#: Folder in NVDA's user configuration folder that holds the speech modules.
-#: Keeping them there (not in the add-on's folder) means they survive add-on
-#: updates, travel with a portable copy of NVDA, and are copied along when the
-#: configuration is copied for use at the sign-in screen.
-FIRMWARE_FOLDER = "DTUSB"
+#: Folder in the add-on's synthDrivers folder that holds the speech modules.
+#: Being part of the add-on, they travel with a portable copy of NVDA and with
+#: the add-on when it is copied for use at the sign-in screen, and go when the
+#: add-on is removed. An update replaces the add-on's folder, so the new
+#: version's installTasks.py copies them over from the old one.
+FIRMWARE_FOLDER = "firmware"
 
 
 class Module(NamedTuple):

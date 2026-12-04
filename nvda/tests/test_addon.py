@@ -13,6 +13,7 @@ played.wav in the test folder, to listen to.
 
 import argparse
 import importlib
+import importlib.util
 import math
 import os
 import shutil
@@ -20,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 import wave
 
 import numpy as np
@@ -160,7 +162,7 @@ def main():
 	firmware = importlib.import_module("synthDrivers._dtusbemu.firmware")
 	firmwareUi = importlib.import_module("synthDrivers._dtusbemu.firmwareUi")
 	asked = []
-	firmwareUi.askLater = lambda: asked.append(True)
+	firmwareUi.askLater = lambda chosen=False: asked.append(chosen)
 	driver = importlib.import_module("synthDrivers.dtusbemu")
 
 	# --- firmware handling
@@ -172,7 +174,7 @@ def main():
 	otherFiles = [p for p in otherFiles if os.path.isfile(p)] + [os.path.join(ROOT, "README.md")]
 	others = [firmware.identify(p) for p in otherFiles]
 	check("other files are not taken for modules", others == [None] * len(otherFiles), str(others))
-	check("nothing is installed in a new configuration", firmware.installed() == {})
+	check("nothing is installed in a new add-on", firmware.installed() == {})
 
 	try:
 		driver.SynthDriver()
@@ -185,20 +187,108 @@ def main():
 	renamed = os.path.join(download, "french.bin")
 	shutil.copy(os.path.join(args.firmware, "DTUFRNCH.BIN"), renamed)
 	other = otherFiles[0]
-	copied, rejected = firmware.copyFiles([other, renamed])
+	copied, rejected, wrong = firmware.copyFiles([other, renamed])
 	check(
 		"one chosen module is installed alone, even renamed, and other files are turned away",
-		copied == [5] and rejected == [other] and sorted(firmware.installed()) == [5],
-		f"{copied} {rejected}",
+		copied == [5] and rejected == [other] and not wrong and sorted(firmware.installed()) == [5],
+		f"{copied} {rejected} {wrong}",
 	)
-	copied, rejected = firmware.copyFiles([os.path.join(args.firmware, n) for n in names])
+	copied, rejected, wrong = firmware.copyFiles([os.path.join(args.firmware, n) for n in names])
 	installed = firmware.installed()
 	check("choosing all six installs all six", copied == [1, 2, 3, 4, 5, 6] and not rejected and sorted(installed) == copied)
+	firmwareFolder = os.path.join(addonCopy, "synthDrivers", "firmware")
 	check(
-		"they are kept in DTUSB in the configuration folder",
-		all(os.path.dirname(p) == os.path.join(configPath, "DTUSB") for p in installed.values()),
+		"they are kept in the add-on, in synthDrivers/firmware",
+		all(os.path.dirname(p) == firmwareFolder for p in installed.values()),
 	)
-	check("choosing the installed files themselves works", firmware.copyFiles(list(installed.values())) == (copied, []))
+	check("choosing the installed files themselves works", firmware.copyFiles(list(installed.values())) == (copied, [], []))
+
+	# --- the firmware update package, dtufirm_v213.zip
+	packageFiles = {
+		n: open(os.path.join(args.firmware, n), "rb").read()
+		for n in names + ["README.TXT", "FILES.TXT", "VERS.H", "DTUFLASH.EXE", "DTUEE26.IIC"]
+		if os.path.isfile(os.path.join(args.firmware, n))
+	}
+
+	def makeZip(name: str, files: dict) -> str:
+		path = os.path.join(download, name)
+		with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+			for entry, data in files.items():
+				z.writestr(entry, data)
+		return path
+
+	for slot in range(1, 7):
+		firmware.remove(slot)
+	repacked = makeZip("firmware 2.13.zip", packageFiles)
+	copied, rejected, wrong = firmware.copyFiles([repacked])
+	installed = firmware.installed()
+	check(
+		"the firmware update package installs all six, whatever it is called and however it was zipped",
+		copied == [1, 2, 3, 4, 5, 6] and not rejected and not wrong and sorted(installed) == copied
+		and all(open(installed[s], "rb").read() == packageFiles[names[s - 1]] for s in copied),
+		f"{copied} {rejected} {wrong}",
+	)
+	inFolder = makeZip("in a folder.zip", {"dtufirm_v213/" + n: d for n, d in packageFiles.items()})
+	check("and with its files in a folder inside the zip", firmware.packageModules(inFolder) is not None)
+	original = os.path.join(ROOT, firmware.PACKAGE_NAME)
+	if os.path.isfile(original):
+		check(f"{firmware.PACKAGE_NAME} itself is the package", firmware.packageModules(original) is not None)
+
+	altered = dict(packageFiles)
+	german = bytearray(altered["DTUGERMN.BIN"])
+	german[len(german) // 2] ^= 1
+	altered["DTUGERMN.BIN"] = bytes(german)
+	notText = os.path.join(download, "not a zip.zip")
+	with open(notText, "w") as f:
+		f.write("not a zip")
+	wrongOnes = [
+		makeZip("damaged.zip", altered),
+		makeZip("english only.zip", {"DTUUSENG.BIN": packageFiles["DTUUSENG.BIN"]}),
+		makeZip("no modules.zip", {"README.TXT": b"readme"}),
+		notText,
+	]
+	before = {s: open(p, "rb").read() for s, p in firmware.installed().items()}
+	copied, rejected, wrong = firmware.copyFiles(wrongOnes)
+	check(
+		"a damaged package, one without all six, one without modules, and a file that is not a zip "
+		"are each turned away as the wrong firmware, and nothing installed changes",
+		copied == [] and rejected == [] and wrong == wrongOnes
+		and {s: open(p, "rb").read() for s, p in firmware.installed().items()} == before,
+		f"{copied} {rejected} {[os.path.basename(p) for p in wrong]}",
+	)
+	import pkgutil
+
+	listed = [name for _, name, _ in pkgutil.iter_modules([os.path.join(addonCopy, "synthDrivers")])]
+	check(
+		"NVDA does not take the firmware folder for a synthesizer (as it lists them)",
+		"firmware" not in listed and "dtusbemu" in listed,
+		str(listed),
+	)
+
+	# An update: NVDA unpacks the new version beside the installed one, and
+	# runs its installTasks.onInstall there.
+	spec = importlib.util.spec_from_file_location("installTasks", os.path.join(addonCopy, "installTasks.py"))
+	installTasks = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(installTasks)
+	addonsDir = os.path.join(work, "addons")
+	oldFirmware = os.path.join(addonsDir, "dtusbemu", "synthDrivers", "firmware")
+	os.makedirs(oldFirmware)
+	for name in ("DTUUSENG.BIN", "DTUGERMN.BIN"):
+		shutil.copy(os.path.join(args.firmware, name), oldFirmware)
+	pending = os.path.join(addonsDir, "dtusbemu.pendingInstall")
+	os.makedirs(os.path.join(pending, "synthDrivers"))
+	carried = installTasks.carryFirmwareOver(pending)
+	check(
+		"an update keeps the speech modules: the new version gets copies of them",
+		carried == ["DTUGERMN.BIN", "DTUUSENG.BIN"]
+		and sorted(os.listdir(os.path.join(pending, "synthDrivers", "firmware"))) == carried,
+		str(carried),
+	)
+	check(
+		"and a first install, with no version before it, has none to copy",
+		installTasks.carryFirmwareOver(os.path.join(work, "elsewhere", "dtusbemu.pendingInstall")) == []
+		and installTasks.carryFirmwareOver(os.path.join(addonsDir, "dtusbemu")) == [],
+	)
 
 	# --- the driver
 	started = time.time()
