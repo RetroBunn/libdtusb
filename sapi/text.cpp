@@ -53,7 +53,8 @@ std::string dectalk_text(const std::wstring &text, size_t from, size_t to, bool 
         put(out, text.c_str() + i, n, commands);
         i += n;
     }
-    for (; k < inserts.size() && inserts[k].pos <= to; k++) out += inserts[k].command;
+    /* one at `to` belongs to the piece after, unless this is the end */
+    for (; k < inserts.size() && (inserts[k].pos < to || to == text.size()); k++) out += inserts[k].command;
     return out;
 }
 

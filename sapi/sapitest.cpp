@@ -14,6 +14,7 @@
 #include <sapiddk.h>
 #include <sperror.h>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cwchar>
 #include <string>
@@ -134,11 +135,42 @@ public:
         size_t before, bytes;
     };
     std::vector<Arrival> arrivals;
+    /* As a sound device: it plays in real time from the first write, holds
+     * at most deviceMs of sound, and makes Write wait while it is full, as
+     * SAPI's audio output and a screen reader's own player do. It counts
+     * the times it ran dry once speech had been heard. */
+    unsigned deviceMs = 0;
+    int dry = 0;
+    double dryMs = 0;
+    double deviceEnd = 0; /* when what it holds runs out, in s from the first write */
+    bool heard = false;
+    LONGLONG firstWhen = 0;
+    double now_s() {
+        LARGE_INTEGER t, f;
+        QueryPerformanceCounter(&t);
+        QueryPerformanceFrequency(&f);
+        if (!firstWhen) firstWhen = t.QuadPart;
+        return (double)(t.QuadPart - firstWhen) / f.QuadPart;
+    }
     STDMETHODIMP Write(const void *p, ULONG n, ULONG *w) {
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
+        if (deviceMs) {
+            double t = now_s();
+            if (!arrivals.empty() && t > deviceEnd && heard) {
+                dry++;
+                dryMs += (t - deviceEnd) * 1000;
+            }
+            if (t > deviceEnd) deviceEnd = t;
+            /* full: wait until there is room */
+            while (deviceEnd - now_s() > deviceMs / 1000.0) Sleep(1);
+            deviceEnd += n / (DTUSB_SAMPLE_RATE * 2.0);
+            QueryPerformanceCounter(&now);
+        }
         arrivals.push_back({now.QuadPart, audio.size(), n});
         audio.insert(audio.end(), (const BYTE *)p, (const BYTE *)p + n);
+        const short *a = (const short *)p;
+        for (ULONG i = 0; i < n / 2 && !heard; i++) heard = a[i] > 32 || a[i] < -32;
         if (w) *w = n;
         return S_OK;
     }
@@ -312,6 +344,17 @@ int wmain(int argc, wchar_t **argv) {
     SetEnvironmentVariableW(L"DTUSB_SAPI_SETTINGS_MACHINE", machineSettings.c_str());
     CoInitializeEx(0, COINIT_MULTITHREADED);
     units_init();
+    {
+        /* Run as Windows may run a screen reader, which works in the
+         * background: in "efficiency mode", on a hybrid processor's slow
+         * cores at low speed. The engine asks for full speed while it
+         * speaks; without that, this test falls behind and fails. */
+        PROCESS_POWER_THROTTLING_STATE p = {PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                                            PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+                                            PROCESS_POWER_THROTTLING_EXECUTION_SPEED};
+        BOOL ok = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &p, sizeof p);
+        printf("     (efficiency mode: %s)\n", ok ? "on, as for a screen reader in the background" : "not available here");
+    }
 
     ISpTTSEngine *paul = engine(L"useng", L"paul");
     check(paul != 0, "a US English voice takes its token");
@@ -492,6 +535,68 @@ int wmain(int argc, wchar_t **argv) {
             }
         printf("     (%d gaps in speech in 21 utterances, up to %.0f ms)\n", total, worst);
         check(last == 0, "a device playing from the first sound written never runs dry, once the engine has its measure");
+    }
+    {
+        /* a paragraph, as a screen reader's Say All hands over */
+        static const wchar_t para[] =
+            L"The DECtalk USB was a small external speech synthesizer, made by Access Solutions, that "
+            L"plugged into a computer's USB port and spoke with the voice of DECtalk. Blind and visually "
+            L"impaired people used it with their screen readers for many years, at home, at school and at "
+            L"work. On 12/03/2026, a project called libdtusb made it possible to run its own firmware on an "
+            L"ordinary PC, so that the voice is not lost when the last units stop working. It costs nothing, "
+            L"and anyone can use it with JAWS, NVDA or any program that speaks through SAPI 5.";
+        /* how soon the sound made is 3 s ahead of a device playing it from
+         * the first write: the margin against a busy or slow PC */
+        auto ahead = [](const FakeSite &s) {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            for (auto &a : s.arrivals) {
+                double t = (double)(a.when - s.arrivals[0].when) / f.QuadPart;
+                if ((a.before + a.bytes) / 22050.0 - t >= 3.0) return t;
+            }
+            return 99.0;
+        };
+        /* the same text, the whole of it at once and a sentence at a time:
+         * not sample for sample, as the unit's noise source runs on from
+         * one utterance to the next, but as long, so no pause is added */
+        auto both = [&](const wchar_t *text, FakeSite &whole, FakeSite &fed) {
+            size_t keep = g_lookahead;
+            g_lookahead = 1000;
+            say(paul, text, whole);
+            g_lookahead = keep;
+            say(paul, text, fed);
+        };
+        FakeSite whole, fed;
+        both(para, whole, fed);
+        int n = 0;
+        double w = worst_gap(fed, &n);
+        printf("     (paragraph: 3 s ahead after %.2f s at once, %.2f s a sentence at a time;"
+               " %.3f s and %.3f s of sound; %d gaps, up to %.0f ms)\n",
+               ahead(whole), ahead(fed), seconds(whole), seconds(fed), n, w);
+        check(ahead(fed) < ahead(whole) * 0.75,
+              "a paragraph given a sentence at a time gets well ahead of real time sooner");
+        check(fabs(seconds(fed) - seconds(whole)) < 0.05, "and is as long: no pause is added between sentences");
+        check(n == 0, "and a device playing it never runs dry");
+        {
+            /* the same, with a device that holds half a second and makes the
+             * engine wait while it is full: about 40 s, played in real time */
+            FakeSite dev;
+            dev.deviceMs = 500;
+            say(paul, para, dev);
+            printf("     (paragraph through a device holding 0.5 s: ran dry %d times, %.0f ms in all)\n", dev.dry, dev.dryMs);
+            check(dev.dry == 0, "and a device that holds half a second and makes it wait never runs dry");
+        }
+        /* a short sentence before a long one leaves the least time to get
+         * the long one ready */
+        static const wchar_t mixed[] =
+            L"Yes. The DECtalk USB was a small external speech synthesizer, made by Access Solutions, that "
+            L"plugged into a computer's USB port and spoke with the voice of DECtalk. No. Blind and visually "
+            L"impaired people used it with their screen readers for many years, at home, at school and at work.";
+        FakeSite whole2, fed2;
+        both(mixed, whole2, fed2);
+        printf("     (short and long sentences: %.3f s at once, %.3f s a sentence at a time)\n", seconds(whole2),
+               seconds(fed2));
+        check(fabs(seconds(fed2) - seconds(whole2)) < 0.05, "even after a short sentence");
     }
 
     paul->Release();

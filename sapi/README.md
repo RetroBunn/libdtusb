@@ -19,6 +19,8 @@ The speech modules are read from `C:\ProgramData\libdtusb`, which the drop-in DL
 * Text is cleaned as the NVDA add-on cleans it: control characters, which the unit would take as commands, become spaces, and so do `[` and `]`, unless embedded commands are accepted (below).
 * Two voices never speak at once in one program: the second waits its turn, unless it is cancelled while it waits.
 * As speech starts, the firmware is busy analysing the text, and the emulator makes sound only a little faster than real time, or slower on a slow PC or one whose processor has just woken. A program playing the first sound at once would then run out, and the start would stutter. So the first 120 ms of each utterance are made before any of it is handed to SAPI; most of that is the unit's own leading silence. If the engine still falls behind real time, it holds back more from then on, up to half a second.
+* While it speaks, the engine asks Windows to run it at full speed. Windows 11 runs work it takes for the background in "efficiency mode", which on a hybrid processor means its efficiency cores at low speed, and a screen reader, having no window in front, can be treated so. Measured there, the emulator made sound at only 2.5 times real time instead of about 40, fell behind and crackled. Afterwards the choice goes back to Windows.
+* Long text, such as a paragraph from Say All, goes to the unit a sentence at a time, one sentence ahead of the one being spoken. Given the whole paragraph at once, the firmware analyses all of it as speech starts, and the emulator falls behind for a second or two; fed this way, it analyses each sentence while the one before is spoken. The sound is as long either way, so no pauses are added.
 
 ## Settings
 

@@ -73,6 +73,11 @@ int wmain(int argc, wchar_t **argv) {
     GetFullPathNameW(argv[1], MAX_PATH, dll, 0);
     GetTempPathW(MAX_PATH, tmp);
     std::wstring wav = std::wstring(tmp) + L"dtusb_sapivoice.wav";
+    /* the engine runs in this process: settings of this test's own (none,
+     * so all defaults), never this user's, whose diagnostic log may be on */
+    std::wstring scratch = std::wstring(tmp) + L"dtusb_sapivoice_none.toml";
+    SetEnvironmentVariableW(L"DTUSB_SAPI_SETTINGS_USER", scratch.c_str());
+    SetEnvironmentVariableW(L"DTUSB_SAPI_SETTINGS_MACHINE", scratch.c_str());
     CoInitializeEx(0, COINIT_MULTITHREADED);
     cleanup();
 

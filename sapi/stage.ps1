@@ -51,4 +51,11 @@ foreach ($name in $files.Keys) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     Copy-Item -LiteralPath $files[$name] -Destination $target -Force
 }
+# installer.iss writes the installer beside this folder: the ones from
+# earlier versions go, so only the one about to be built is left
+$installers = Split-Path -Parent $Out
+foreach ($old in @(Get-ChildItem -LiteralPath $installers -Filter 'dtusb-sapi-*-setup.exe' -File -ErrorAction SilentlyContinue)) {
+    Remove-Item -LiteralPath $old.FullName -Force
+    Write-Output "Removed the old installer $($old.Name)"
+}
 Write-Output "Staged in $Out"

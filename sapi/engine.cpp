@@ -38,6 +38,8 @@ static const unsigned STUCK_SAMPLES = 30 * DTUSB_SAMPLE_RATE;
  * real time (see speak_run). Used with g_turn held. */
 static const size_t PREROLL_START = DTUSB_SAMPLE_RATE * 12 / 100, PREROLL_MAX = DTUSB_SAMPLE_RATE / 2;
 static size_t g_preroll = PREROLL_START;
+/* Sentences given to the unit ahead of the one being spoken (see speak_run). */
+size_t g_lookahead = 1;
 /* [:rate n] takes 75 to 600 words a minute; 180 is the unit's default. */
 static const int MIN_WPM = 75, MAX_WPM = 600, DEFAULT_WPM = 180;
 
@@ -71,6 +73,32 @@ static int next_index() {
     last = last % 30000 + 1;
     return last;
 }
+
+/* **Full speed while speaking.** Windows 11 runs work it takes for the
+ * background in "efficiency mode": on a hybrid processor, on the efficiency
+ * cores at low speed. A screen reader has no window in front, so the thread
+ * SAPI speaks on can be treated so, and measured there, the emulator made
+ * sound at 2.5 times real time instead of 40, fell behind, and crackled. So
+ * the thread asks out of it while it speaks, and afterwards hands the
+ * choice back to Windows. SetThreadInformation is looked up, not linked,
+ * as Windows 7 lacks it; older Windows ignore the request. */
+struct FullSpeed {
+    typedef BOOL(WINAPI *SetInfo)(HANDLE, THREAD_INFORMATION_CLASS, LPVOID, DWORD);
+    SetInfo set;
+    FullSpeed() : set(0) {
+        HMODULE k = GetModuleHandleW(L"kernel32.dll");
+        if (k) set = (SetInfo)GetProcAddress(k, "SetThreadInformation");
+        THREAD_POWER_THROTTLING_STATE s = {THREAD_POWER_THROTTLING_CURRENT_VERSION,
+                                           THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
+        if (set && !set(GetCurrentThread(), ThreadPowerThrottling, &s, sizeof s)) set = 0;
+    }
+    ~FullSpeed() {
+        THREAD_POWER_THROTTLING_STATE s = {THREAD_POWER_THROTTLING_CURRENT_VERSION, 0, 0};
+        if (set) set(GetCurrentThread(), ThreadPowerThrottling, &s, sizeof s);
+    }
+    FullSpeed(const FullSpeed &) = delete;
+    FullSpeed &operator=(const FullSpeed &) = delete;
+};
 
 struct TurnHeld {
     explicit TurnHeld(HANDLE value) : h(value) {}
@@ -278,6 +306,7 @@ private:
             if (site->GetActions() & SPVES_ABORT) return S_OK;
         }
         TurnHeld lock(g_turn);
+        FullSpeed fullSpeed;
         DWORD started = GetTickCount();
 
         bool speaks = false;
@@ -292,6 +321,9 @@ private:
         }
 
         ULONGLONG total = 0;
+        LARGE_INTEGER qpf;
+        QueryPerformanceFrequency(&qpf);
+        double writeWait = 0; /* seconds spent in SAPI's Write, for the log */
         auto add_event = [&](SPEVENTENUM id, ULONGLONG at, WPARAM w, LPARAM l, SPEVENTLPARAMTYPE type) {
             SPEVENT ev;
             memset(&ev, 0, sizeof ev);
@@ -322,7 +354,12 @@ private:
                     return true;
                 }
                 ULONG took = 0;
-                if (FAILED(site->Write(p, n, &took))) return false;
+                LARGE_INTEGER w0, w1;
+                QueryPerformanceCounter(&w0);
+                HRESULT whr = site->Write(p, n, &took);
+                QueryPerformanceCounter(&w1);
+                writeWait += (double)(w1.QuadPart - w0.QuadPart) / qpf.QuadPart;
+                if (FAILED(whr)) return false;
                 if (took > n) took = n;
                 if (!took) {
                     Sleep(5);
@@ -435,26 +472,6 @@ private:
                 sprintf_s(cmd, sizeof cmd, "[:index mark %d]", id);
                 inserts.push_back({p.first, cmd});
             }
-            size_t firedUpTo = 0;
-            auto reach = [&](size_t seq, ULONGLONG at) {
-                for (; firedUpTo <= seq && firedUpTo < order.size(); firedUpTo++) {
-                    const Place &p = *order[firedUpTo];
-                    for (size_t i : p.marks) {
-                        fire(r.marks[i], at);
-                        fired[i] = true;
-                    }
-                    if (p.sentence >= 0) {
-                        sentence = r.firstSentence + (size_t)p.sentence;
-                        fire_sentence(r, (size_t)p.sentence, at);
-                    }
-                    if (p.word >= 0) {
-                        const Span &w = words[(size_t)p.word];
-                        add_event(SPEI_WORD_BOUNDARY, at, (WPARAM)w.len, (LPARAM)r.source(w.pos),
-                                  SPET_LPARAM_IS_UNDEFINED);
-                    }
-                }
-            };
-
             /* The speaker's own voice, then this run's pitch and rate.
              * SAPI asks for the two to combine: the application's rate is the
              * base and the markup moves it, inside -10..+10, and the volume
@@ -471,14 +488,68 @@ private:
             sprintf_s(prefix, sizeof prefix,
                       "[:phoneme arpabet speak on][:mode spell off][:%s][:dv ap %d pr %d][:rate %d][:vol att 140]",
                       speaker->code, ap, pr, wpm);
-            std::string out = prefix;
-            if (r.spell) out += "[:mode spell on]";
-            out += dectalk_text(body, from, body.size(), commands && !r.spell, inserts);
-            if (r.spell) out += "[:mode spell off]";
-            out += '\x0b'; /* Ctrl-K: speak it now */
+
+            /* **The text goes to the unit a sentence at a time, one ahead of
+             * the sentence being spoken, not all at once.** Given a whole
+             * paragraph, the firmware analyses all of it as speech starts,
+             * and for a second or two the emulator makes sound barely faster
+             * than real time; on a busy or slow PC, slower, and the start of
+             * every long chunk stutters. Fed this way, it analyses each
+             * sentence while the one before it is spoken. Measured on a
+             * paragraph: 4.2 s of sound made in the first second instead of
+             * 1.4, and the same length in all. With none ahead, the unit runs
+             * out of text between sentences, and pauses. Each piece ends at
+             * a sentence start, whose index mark is how the engine knows to
+             * send the next. */
+            std::vector<size_t> cuts(1, from);
+            for (size_t k = k0 + 1; k < r.starts.size(); k++) cuts.push_back(r.starts[k]);
+            cuts.push_back(body.size());
+            size_t pieces = cuts.size() - 1, fed = 0;
+            auto feed = [&](size_t upto) {
+                for (; fed < upto && fed < pieces; fed++) {
+                    std::string out;
+                    if (!fed) {
+                        out = prefix;
+                        if (r.spell) out += "[:mode spell on]";
+                    }
+                    out += dectalk_text(body, cuts[fed], cuts[fed + 1], commands && !r.spell, inserts);
+                    if (fed + 1 == pieces) {
+                        if (r.spell) out += "[:mode spell off]";
+                        out += '\x0b'; /* Ctrl-K: speak it now */
+                    }
+                    dtusb_write(u->d, out.data(), out.size());
+                }
+            };
+
+            size_t firedUpTo = 0;
+            auto reach = [&](size_t seq, ULONGLONG at) {
+                for (; firedUpTo <= seq && firedUpTo < order.size(); firedUpTo++) {
+                    const Place &p = *order[firedUpTo];
+                    for (size_t i : p.marks) {
+                        fire(r.marks[i], at);
+                        fired[i] = true;
+                    }
+                    if (p.sentence >= 0) {
+                        sentence = r.firstSentence + (size_t)p.sentence;
+                        fire_sentence(r, (size_t)p.sentence, at);
+                        feed((size_t)p.sentence - k0 + 1 + g_lookahead);
+                    }
+                    if (p.word >= 0) {
+                        const Span &w = words[(size_t)p.word];
+                        add_event(SPEI_WORD_BOUNDARY, at, (WPARAM)w.len, (LPARAM)r.source(w.pos),
+                                  SPET_LPARAM_IS_UNDEFINED);
+                    }
+                }
+            };
+
             if (wantSentences) fire_sentence(r, k0, total);
 
-            dtusb_write(u->d, out.data(), out.size());
+            /* for the diagnostic log: how this run went against the clock */
+            LARGE_INTEGER runStart;
+            QueryPerformanceCounter(&runStart);
+            double renderTime = 0, slowest = 0, waitBefore = writeWait, firstWrite = -1;
+            unsigned slowBlocks = 0;
+            feed(1 + g_lookahead);
             uint64_t sampleBase = dtusb_sample_position(u->d);
             ULONGLONG streamBase = total, last = total;
             std::vector<int16_t> pcm(CHUNK);
@@ -507,7 +578,14 @@ private:
                     break;
                 }
                 u->reached.clear();
+                LARGE_INTEGER r0, r1;
+                QueryPerformanceCounter(&r0);
                 dtusb_render(u->d, pcm.data(), CHUNK);
+                QueryPerformanceCounter(&r1);
+                double took = (double)(r1.QuadPart - r0.QuadPart) / qpf.QuadPart;
+                renderTime += took;
+                if (took > slowest) slowest = took;
+                if (took > (double)CHUNK / DTUSB_SAMPLE_RATE) slowBlocks++;
                 bool busy = dtusb_busy(u->d) != 0;
                 for (auto &x : u->reached) {
                     auto s = seqOf.find(x.first);
@@ -535,6 +613,7 @@ private:
                     held.insert(held.end(), pcm.begin(), pcm.end());
                     if (!busy || held.size() >= g_preroll) {
                         QueryPerformanceCounter(&t0);
+                        firstWrite = (double)(t0.QuadPart - runStart.QuadPart) / qpf.QuadPart;
                         if (!write_out((const BYTE *)held.data(), (ULONG)(held.size() * 2), true)) {
                             ok = false;
                             break;
@@ -559,13 +638,35 @@ private:
                     }
                     queued += (double)CHUNK / DTUSB_SAMPLE_RATE;
                 }
-                if (aborted || skipping || !busy) break;
+                if (aborted || skipping) break;
+                if (!busy) {
+                    /* Out of text with some still to send: a sentence's mark
+                     * was missed. Send on rather than lose the rest. */
+                    if (fed < pieces) {
+                        feed(fed + 1 + g_lookahead);
+                        continue;
+                    }
+                    break;
+                }
                 silentBusy = silent ? silentBusy + (unsigned)CHUNK : 0;
                 if (silentBusy > STUCK_SAMPLES) {
                     logline(L"the unit stayed busy without a sound; utterance abandoned");
                     ok = false;
                     break;
                 }
+            }
+            if (diagLevel()) {
+                LARGE_INTEGER end;
+                QueryPerformanceCounter(&end);
+                logline(L"run: %u characters in %u sentences%s: %.2f s of sound made in %.0f ms (rendering %.0f ms; "
+                        L"%u blocks slower than real time, the slowest %.0f ms for %.0f ms); first sound handed over "
+                        L"after %.0f ms; behind real time %.0f ms in all; waited on SAPI's Write %.0f ms",
+                        (unsigned)(body.size() - from), (unsigned)pieces,
+                        aborted ? L" (interrupted)" : skipping ? L" (skipped)" : L"",
+                        (double)(dtusb_sample_position(u->d) - sampleBase) / DTUSB_SAMPLE_RATE,
+                        (double)(end.QuadPart - runStart.QuadPart) / qpf.QuadPart * 1000, renderTime * 1000,
+                        slowBlocks, slowest * 1000, (double)CHUNK * 1000 / DTUSB_SAMPLE_RATE, firstWrite * 1000,
+                        behind * 1000, (writeWait - waitBefore) * 1000);
             }
             if (aborted || skipping || !ok) {
                 unit_settle(u, true);

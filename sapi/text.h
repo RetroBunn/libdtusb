@@ -12,7 +12,8 @@ struct Insert {
     std::string command;
 };
 
-/* text[from, to) as the unit reads it, with `inserts` (in order of pos)
+/* text[from, to) as the unit reads it, with `inserts` (in order of pos;
+ * one at `to` goes with the piece after, unless `to` is the end)
  * placed among it. The unit reads Latin-1: other characters become their
  * nearest Latin-1 form, or a space. Control characters would be commands
  * (Ctrl-C stops speech, Ctrl-A starts an extended command), so they become
