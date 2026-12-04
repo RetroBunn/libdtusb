@@ -433,30 +433,75 @@ def main():
 		repr(player.outputDevice),
 	)
 	recorder = Recorder(synthDriverHandler, player)
-	voices = synth.availableVoices
+	settingIds = [s.id for s in synth.supportedSettings]
 	check(
-		"one voice per module, with its language",
-		[(v, voices[v].language) for v in voices]
+		"its settings: a Language box, then voice, rate, pitch, inflection, volume, and its own three",
+		settingIds
+		== ["dtulanguage", "voice", "rate", "pitch", "inflection", "volume", "outputFilter", "classicVoices", "embeddedCommands"],
+		str(settingIds),
+	)
+	languageSetting = synth.supportedSettings[0]
+	check(
+		"the Language box has NVDA's own label, and is in the settings ring",
+		(languageSetting.displayNameWithAccelerator, languageSetting.displayName, languageSetting.availableInSettingsRing)
+		== ("&Language", "Language", True),
+	)
+	languages = synth.availableDtulanguages
+	check(
+		"one language per module, with its name and code",
+		[(lang, languages[lang].displayName, languages[lang].language) for lang in languages]
 		== [
-			("useng", "en_US"),
-			("ukeng", "en_GB"),
-			("cspan", "es_ES"),
-			("lspan", "es_419"),
-			("frnch", "fr_FR"),
-			("germn", "de_DE"),
+			("useng", "US English", "en_US"),
+			("ukeng", "UK English", "en_GB"),
+			("cspan", "Castilian Spanish", "es_ES"),
+			("lspan", "Latin American Spanish", "es_419"),
+			("frnch", "French", "fr_FR"),
+			("germn", "German", "de_DE"),
 		],
 	)
 	check(
-		"the variants are the DECtalk speakers, without Val and Chris",
-		list(synth.availableVariants) == ["paul", "betty", "harry", "frank", "dennis", "kit", "ursula", "rita", "wendy"],
-		str(list(synth.availableVariants)),
+		"the voices are the DECtalk speakers, without Val and Chris",
+		list(synth.availableVoices) == ["paul", "betty", "harry", "frank", "dennis", "kit", "ursula", "rita", "wendy"],
+		str(list(synth.availableVoices)),
 	)
-	synth.variant = "chris"
-	check("a saved Val or Chris setting leaves the speaker as it was", synth.variant == "paul")
-	check("it starts on US English, Paul, 180 words per minute", (synth.voice, synth.variant, synth.rate) == ("useng", "paul", 20))
+	voiceNames = [v.displayName for v in synth.availableVoices.values()]
+	check(
+		"named as DEC named them",
+		voiceNames
+		== [
+			"Perfect Paul",
+			"Beautiful Betty",
+			"Huge Harry",
+			"Frail Frank",
+			"Doctor Dennis",
+			"Kit the Kid",
+			"Uppity Ursula",
+			"Rough Rita",
+			"Whispering Wendy",
+		],
+		str(voiceNames),
+	)
+	try:
+		synth.voice = "chris"
+		refused = False
+	except ValueError:
+		refused = True
+	check("a saved Val or Chris voice is refused, so NVDA keeps the speaker", refused and synth.voice == "paul")
+	check(
+		"it starts on US English, Paul, 180 words per minute",
+		(synth.dtulanguage, synth.voice, synth.rate, synth.language) == ("useng", "paul", 20, "en_US"),
+	)
+	check(
+		"pitch and inflection start at Paul's own: 122 Hz of 50 to 350, and 100% of 0 to 250",
+		(synth.pitch, synth.inflection) == (24, 40),
+		f"{synth.pitch}, {synth.inflection}",
+	)
+	check("embedded commands are off at first", synth.embeddedCommands is False)
 	# What NVDA's initSettings does on a first load.
-	for setting in ("voice", "variant", "rate", "pitch", "inflection", "volume", "outputFilter", "classicVoices"):
+	for setting in settingIds:
 		setattr(synth, setting, getattr(synth, setting))
+	# NVDA's pitch commands are relative to the configured pitch.
+	fakenvda.PROSODY_DEFAULTS["pitch"] = synth.pitch
 
 	def say(sequence, done=1, timeout=30):
 		recorder.clear()
@@ -511,11 +556,12 @@ def main():
 	ok, audio, _ = say(["One two three. Four five six seven eight nine ten.", IndexCommand(14)])
 	check("a higher rate speaks faster", speechSeconds(audio) < 0.75 * reference, f"{speechSeconds(audio):.2f} s against {reference:.2f} s")
 	synth.rate = 20
-	synth.pitch = 75
+	synth.pitch = 41  # 173 Hz
 	ok, audio, _ = say(["One two three. Four five six seven eight nine ten.", IndexCommand(15)])
 	ratio = medianPitch(audio) / basePitch
-	check("pitch 75 is about half an octave up", 1.25 < ratio < 1.6, f"x{ratio:.2f}")
-	synth.pitch = 50
+	check("pitch 41, 173 Hz, is about half an octave above Paul's 122", 1.25 < ratio < 1.6, f"x{ratio:.2f}")
+	synth.pitch = 24
+	check("and back at 24 it is Paul's own again", synth._averagePitch is None)
 
 	# The classic voices, by what reaches the unit: a running unit never says
 	# a thing exactly the same way twice. (The SAPI test hears the difference.)
@@ -530,7 +576,106 @@ def main():
 	synth.classicVoices = True
 	ok, audio, _ = say(["One two three.", IndexCommand(17)])
 	check("and turned on again, [:mode reading on]", ok and b"[:mode reading on]" in b"".join(sent))
+
+	# Voices, and the pitch and inflection sliders, by what reaches the unit.
+	def sentFor(sequence, index):
+		sent.clear()
+		ok = say(sequence + [IndexCommand(index)])[0]
+		return ok, b"".join(sent)
+
+	synth.voice = "betty"
+	ok, data = sentFor(["One two three."], 70)
+	check(
+		"choosing a voice moves the sliders to its own (Betty, 208 Hz and 120%), and no [:dv] changes it",
+		ok and (synth.pitch, synth.inflection) == (53, 48) and b"[:nb]" in data and b"[:dv" not in data,
+		f"{synth.pitch}, {synth.inflection}: {data[:90]!r}",
+	)
+	synth.pitch = 0
+	synth.inflection = 100
+	ok, data = sentFor(["One two three."], 71)
+	check("the sliders reach the unit's lowest pitch and widest range", ok and b"[:dv ap 50 pr 250]" in data, repr(data[:110]))
+	synth.pitch = 100
+	synth.inflection = 0
+	ok, data = sentFor(["One two three."], 72)
+	check("and its highest pitch, and a monotone", ok and b"[:dv ap 350 pr 0]" in data, repr(data[:110]))
+	synth.pitch = 53
+	synth.inflection = 48
+	check("back at 53 and 48, the sliders are Betty's own again", (synth._averagePitch, synth._pitchRange) == (None, None))
+	synth.voice = "kit"
+	usKit = (synth.pitch, synth.inflection)
+	synth.dtulanguage = "frnch"
+	check(
+		"at a voice's own, the sliders follow it into another language (Kit: 296 Hz and 180% in US English, 285 and 120 in French)",
+		usKit == (82, 72) and (synth.pitch, synth.inflection) == (78, 48),
+		f"{usKit}, then {(synth.pitch, synth.inflection)}",
+	)
+	synth.pitch = 60  # 230 Hz
+	synth.dtulanguage = "useng"
+	ok, data = sentFor(["One two three."], 73)
+	check(
+		"a pitch moved away from the voice's own stays where it is in another language",
+		ok and synth.pitch == 60 and b"[:dv ap 230]" in data,
+		repr(data[:110]),
+	)
+	synth.voice = "paul"
+	ok, data = sentFor(
+		[CharacterModeCommand(True), "a", PitchCommand(offset=30), "B", PitchCommand(), "c", CharacterModeCommand(False)],
+		74,
+	)
+	check(
+		"a capital is raised on the slider's scale (24 + 30 is 212 Hz), and back to Paul's own exactly",
+		ok and b"[:dv ap 212]" in data and b"[:dv ap 122]" in data,
+		repr(data),
+	)
+
+	# Embedded commands, which also show that only NVDA's index marks are reported.
+	synth.embeddedCommands = True
+	ok, audio, _ = say(["One two three.[:rate 600] Four\x03 five six seven eight nine ten.[:index mark 77]", IndexCommand(80)])
+	check(
+		"with embedded commands, a command in the text takes effect, and control characters still do not",
+		ok and speechSeconds(audio) < 0.8 * reference and recorder.indexes() == [80],
+		f"{speechSeconds(audio):.2f} s against {reference:.2f} s; {recorder.events}",
+	)
+	check("an index mark in the text is not reported as NVDA's", 77 not in recorder.indexes())
+	ok, audio, _ = say(["One two three. Four five six seven eight nine ten.", IndexCommand(81)])
+	check(
+		"and the next speech is back at the configured rate",
+		ok and abs(speechSeconds(audio) - reference) < 0.15 * reference,
+		f"{speechSeconds(audio):.2f} s against {reference:.2f} s",
+	)
+	synth.embeddedCommands = False
 	del synth._unit.write
+
+	# Settings saved by an earlier build: the language was the voice, the
+	# speaker the variant, and pitch and inflection were relative, 50 being
+	# the speaker's own.
+	old = {"voice": "germn", "variant": "betty", "pitch": 50, "inflection": 50, "rate": 30}
+	check(
+		"an earlier build's settings move: the language to the Language box, the speaker to Voice",
+		driver._migrateSettings(old)
+		and old == {"voice": "betty", "variant": "betty", "dtulanguage": "germn", "pitch": 53, "inflection": 44, "rate": 30},
+		str(old),
+	)
+	old = {"voice": "useng", "variant": "paul", "pitch": 75, "inflection": 25}
+	driver._migrateSettings(old)
+	check(
+		"an old pitch half an octave up is the same pitch on the new scale (173 Hz, 41), and so is the range (50%, 20)",
+		(old["voice"], old["pitch"], old["inflection"]) == ("paul", 41, 20),
+		str(old),
+	)
+	current = {"voice": "betty", "dtulanguage": "germn", "pitch": 53}
+	check("settings already in this build's form are left alone", not driver._migrateSettings(current) and current["pitch"] == 53)
+	config = sys.modules["config"]
+	config.conf["speech"][synth.name] = {"voice": "ukeng", "variant": "harry", "pitch": 50, "inflection": 50, "rate": 20}
+	synth.loadSettings()
+	check(
+		"loading them gives the same language and speaker, at the speaker's own pitch and range",
+		(synth.dtulanguage, synth.voice, synth._averagePitch, synth._pitchRange) == ("ukeng", "harry", None, None),
+		f"{synth.dtulanguage}, {synth.voice}, {synth._averagePitch}, {synth._pitchRange}",
+	)
+	del config.conf["speech"][synth.name]
+	synth.dtulanguage = "useng"
+	synth.voice = "paul"
 
 	# languages
 	ok, audio, _ = say([LangChangeCommand("fr-FR"), "Bonjour tout le monde.", IndexCommand(20)])
@@ -540,10 +685,10 @@ def main():
 	check("the next utterance is back in US English", ok and synth._unit.language() == 1)
 	check("without the US module's spoken greeting", abs(speechSeconds(audio) - reference) < 0.15 * reference, f"{speechSeconds(audio):.2f} s against {reference:.2f} s")
 	check("and with its settings restored", abs(medianPitch(audio) / basePitch - 1) < 0.1)
-	synth.voice = "ukeng"
+	synth.dtulanguage = "ukeng"
 	ok, audio, _ = say(["One two three. Four five six seven eight nine ten.", IndexCommand(22)])
-	check("choosing another voice switches module", ok and synth._unit.language() == 2 and synth.language == "en_GB")
-	synth.voice = "useng"
+	check("choosing another language switches module", ok and synth._unit.language() == 2 and synth.language == "en_GB")
+	synth.dtulanguage = "useng"
 
 	# a cancel while a module is starting
 	recorder.clear()
@@ -596,7 +741,10 @@ def main():
 	synth.terminate()
 	check("terminate stops the audio thread", not thread.is_alive() and not synth.saveActionRegistered)
 	restarted = driver.SynthDriver()
-	check("after a restart it is gone from the voices", list(restarted.availableVoices) == ["useng", "ukeng", "cspan", "lspan", "frnch"])
+	check(
+		"after a restart it is gone from the languages",
+		list(restarted.availableDtulanguages) == ["useng", "ukeng", "cspan", "lspan", "frnch"],
+	)
 	restarted.terminate()
 	errors = [r for r in log.records if r[0] in ("error", "exception")]
 	check("nothing was logged as an error", not errors, str(errors))

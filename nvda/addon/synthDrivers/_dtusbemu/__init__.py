@@ -29,9 +29,9 @@ class Module(NamedTuple):
 	#: Flash slot the module is linked for, 1-6. This is also its number in
 	#: libdtusb's dtusb_language, and slot - 1 is its digit in Ctrl-A l n.
 	slot: int
-	#: Voice ID in NVDA's configuration.
+	#: ID in NVDA's Language box and configuration.
 	id: str
-	#: Name shown in NVDA's voice list.
+	#: Name shown in NVDA's Language box.
 	name: str
 	#: Language, in NVDA's form.
 	language: str
@@ -43,17 +43,17 @@ class Module(NamedTuple):
 MODULES: dict[int, Module] = {
 	m.slot: m
 	for m in (
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(1, "useng", _("US English"), "en_US", "DTUUSENG.BIN"),
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(2, "ukeng", _("UK English"), "en_GB", "DTUUKENG.BIN"),
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(3, "cspan", _("Castilian Spanish"), "es_ES", "DTUCSPAN.BIN"),
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(4, "lspan", _("Latin American Spanish"), "es_419", "DTULSPAN.BIN"),
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(5, "frnch", _("French"), "fr_FR", "DTUFRNCH.BIN"),
-		# Translators: A DECtalk USB speech module (voice) in NVDA's voice list.
+		# Translators: A DECtalk USB speech module (a language) in NVDA's Language box.
 		Module(6, "germn", _("German"), "de_DE", "DTUGERMN.BIN"),
 	)
 }
@@ -63,7 +63,7 @@ US_ENGLISH = 1
 
 
 class Speaker(NamedTuple):
-	"""One of the DECtalk speakers (NVDA's "variant" setting)."""
+	"""One of the DECtalk speakers (NVDA's Voice box)."""
 
 	id: str
 	name: str
@@ -78,7 +78,8 @@ class Speaker(NamedTuple):
 		return self.usDefaults if slot == US_ENGLISH else self.otherDefaults
 
 
-# In DECtalk's traditional order, which is also the order NVDA lists them in.
+# In DECtalk's traditional order, which is also the order NVDA lists them in,
+# and with the names DEC gave them.
 # The defaults were found on the emulated unit: for each speaker, the
 # [:dv ap n] and [:dv pr n] values that give output identical to the speaker's
 # own. The firmware has two more speakers that are left out: Val ([:nv]) is
@@ -87,15 +88,15 @@ class Speaker(NamedTuple):
 SPEAKERS: dict[str, Speaker] = {
 	s.id: s
 	for s in (
-		Speaker("paul", "Paul", b"np", (122, 100), (122, 100)),
-		Speaker("betty", "Betty", b"nb", (208, 120), (208, 110)),
-		Speaker("harry", "Harry", b"nh", (89, 80), (95, 90)),
-		Speaker("frank", "Frank", b"nf", (155, 90), (155, 100)),
-		Speaker("dennis", "Dennis", b"nd", (110, 135), (110, 125)),
-		Speaker("kit", "Kit", b"nk", (296, 180), (285, 120)),
-		Speaker("ursula", "Ursula", b"nu", (240, 100), (240, 100)),
-		Speaker("rita", "Rita", b"nr", (106, 80), (106, 80)),
-		Speaker("wendy", "Wendy", b"nw", (200, 175), (200, 175)),
+		Speaker("paul", "Perfect Paul", b"np", (122, 100), (122, 100)),
+		Speaker("betty", "Beautiful Betty", b"nb", (208, 120), (208, 110)),
+		Speaker("harry", "Huge Harry", b"nh", (89, 80), (95, 90)),
+		Speaker("frank", "Frail Frank", b"nf", (155, 90), (155, 100)),
+		Speaker("dennis", "Doctor Dennis", b"nd", (110, 135), (110, 125)),
+		Speaker("kit", "Kit the Kid", b"nk", (296, 180), (285, 120)),
+		Speaker("ursula", "Uppity Ursula", b"nu", (240, 100), (240, 100)),
+		Speaker("rita", "Rough Rita", b"nr", (106, 80), (106, 80)),
+		Speaker("wendy", "Whispering Wendy", b"nw", (200, 175), (200, 175)),
 	)
 }
 

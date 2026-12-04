@@ -179,8 +179,14 @@ class _AutoPropertyType(type):
 
 
 class _Setting:
-	def __init__(self, id, *args, **kwargs):
+	"""autoSettingsUtils.driverSetting.DriverSetting and its subclasses."""
+
+	def __init__(self, id, displayNameWithAccelerator="", *args, **kwargs):
 		self.id = id
+		self.displayNameWithAccelerator = displayNameWithAccelerator
+		self.displayName = kwargs.get("displayName") or displayNameWithAccelerator.replace("&", "")
+		self.availableInSettingsRing = kwargs.get("availableInSettingsRing", False)
+		self.useConfig = kwargs.get("useConfig", True)
 		self.args = args
 		self.kwargs = kwargs
 
@@ -199,8 +205,12 @@ class SynthDriver(metaclass=_AutoPropertyType):
 	supportedCommands = frozenset()
 	supportedNotifications = frozenset()
 
-	VoiceSetting = classmethod(lambda cls: _Setting("voice"))
-	VariantSetting = classmethod(lambda cls: _Setting("variant"))
+	# NVDA's own, with its labels (translated in NVDA).
+	LanguageSetting = classmethod(
+		lambda cls: _Setting("language", "&Language", availableInSettingsRing=True, displayName="Language"),
+	)
+	VoiceSetting = classmethod(lambda cls: _Setting("voice", "&Voice"))
+	VariantSetting = classmethod(lambda cls: _Setting("variant", "V&ariant"))
 	RateSetting = classmethod(lambda cls, minStep=1: _Setting("rate"))
 	PitchSetting = classmethod(lambda cls, minStep=1: _Setting("pitch"))
 	InflectionSetting = classmethod(lambda cls, minStep=1: _Setting("inflection"))
@@ -229,8 +239,35 @@ class SynthDriver(metaclass=_AutoPropertyType):
 	def _get_language(self):
 		return self.availableVoices[self.voice].language
 
+	def isSupported(self, settingID):
+		return any(s.id == settingID for s in self.supportedSettings)
 
-# speech.commands: the configured values the prosody commands are relative to.
+	def loadSettings(self, onlyChanged=False):
+		"""synthDriverHandler.SynthDriver.loadSettings: the voice first, and
+		an invalid one replaced by the voice the driver has; then the other
+		settings in order, skipping those with nothing saved."""
+		import config
+
+		c = config.conf["speech"][self.name]
+		if self.isSupported("voice"):
+			voice = c.get("voice", None)
+			if not onlyChanged or self.voice != voice:
+				try:
+					if voice:  # changeVoice sets it only if there is one
+						self.voice = voice
+				except Exception:
+					c["voice"] = self.voice
+		for s in self.supportedSettings:
+			if not s.useConfig or s.id == "voice" or c.get(s.id) is None:
+				continue
+			val = c[s.id]
+			if onlyChanged and getattr(self, s.id) == val:
+				continue
+			setattr(self, s.id, val)
+
+
+# speech.commands: the configured values the prosody commands are relative to
+# (config.conf["speech"][synth.name] in NVDA; the test keeps them in step).
 PROSODY_DEFAULTS = {"pitch": 50, "rate": 20, "volume": 100}
 
 
@@ -267,13 +304,17 @@ class _Prosody(_Command):
 	def __init__(self, offset=0, multiplier=1):
 		self._offset = offset
 		self._multiplier = multiplier
+		self.isDefault = offset == 0 and multiplier == 1
+
+	@property
+	def defaultValue(self):
+		return PROSODY_DEFAULTS[self.settingName]
 
 	@property
 	def newValue(self):
-		default = PROSODY_DEFAULTS[self.settingName]
 		if self._offset:
-			return default + self._offset
-		return int(default * self._multiplier)
+			return self.defaultValue + self._offset
+		return int(self.defaultValue * self._multiplier)
 
 
 class PitchCommand(_Prosody):
@@ -329,7 +370,7 @@ def install(configPath, synthDriversPath, language="en"):
 		setSynth=lambda name: False,
 	)
 	_module("autoSettingsUtils")
-	_module("autoSettingsUtils.driverSetting", BooleanDriverSetting=_Setting)
+	_module("autoSettingsUtils.driverSetting", BooleanDriverSetting=_Setting, DriverSetting=_Setting)
 	_module("speech")
 	_module(
 		"speech.commands",

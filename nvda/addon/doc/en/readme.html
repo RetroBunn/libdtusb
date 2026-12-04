@@ -35,24 +35,21 @@ cannot be removed; choose another synthesizer first.</p>
 
 <h2>Settings</h2>
 <ul>
-<li><strong>Voice</strong> is the language: one entry for each installed
-speech module.</li>
-<li><strong>Variant</strong> is the DECtalk speaker: Paul, Betty, Harry,
-Frank, Dennis, Kit, Ursula, Rita or Wendy.</li>
+<li><strong>Language</strong> has one entry for each installed speech module.</li>
+<li><strong>Voice</strong> is the DECtalk speaker, by the name DEC gave it: Perfect Paul, Beautiful Betty, Huge Harry, Frail Frank, Doctor Dennis, Kit the Kid, Uppity Ursula, Rough Rita or Whispering Wendy.</li>
 <li><strong>Rate</strong> runs from 75 to 600 words per minute. The unit's
 own default, 180, is where it starts.</li>
-<li><strong>Pitch</strong> and <strong>Inflection</strong> at 50 are the
-speaker's own average pitch and pitch range. Pitch 0 and 100 are an octave
-lower and higher; inflection 0 is a monotone.</li>
+<li><strong>Pitch</strong> and <strong>Inflection</strong> cover all the unit allows: Pitch is an average pitch from 50 Hz (0) to 350 Hz (100), and Inflection a pitch range from 0% (a monotone) to 250%. Choosing a voice sets them to that speaker's own: Paul's 122 Hz and 100% are 24 and 40. While they stay there, each language speaks with its own version of the speaker, as the unit does; moved, they hold in every language.</li>
 <li><strong>Volume</strong> uses the unit's own volume control.</li>
 <li><strong>Sound like the unit's headphone jack</strong> filters the
 output the way a real unit's headphone output sounds, which has less bass.
 When it is off, you hear exactly what the unit sent to its audio chip.</li>
 <li><strong>Enable classic voices</strong> uses DECtalk's classic intonation and phrasing, as a real unit does when it is switched on, and is on at first. When it is off, the engine uses its newer rules, with stronger pitch accents and phrase breaks from its sentence parser. The voices themselves are the same either way. It sends the unit's <code>[:mode reading on]</code> or <code>[:mode reading off]</code> command.</li>
+<li><strong>Accept embedded DECtalk commands in text</strong> is off at first. When it is on, DECtalk commands such as <code>[:rate 300]</code> or <code>[:np]</code>, and phonemes in brackets, take effect in what NVDA reads instead of being read out. Control characters never do. After text with commands in it, the add-on sends its settings again before the next speech, so a command does not stay in effect.</li>
 </ul>
 
 <h2>Languages</h2>
-<p>When the language changes, either from the Voice setting or through
+<p>When the language changes, either from the Language setting or through
 NVDA's automatic language switching, the unit restarts into the other
 module, just as the real one does. The other modules beep briefly when they
 start, as the real unit does. The US English module would say "DECtalk USB

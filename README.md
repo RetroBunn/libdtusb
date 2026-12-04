@@ -250,13 +250,14 @@ python nvda/build.py                     # writes build/dtusbemu-<version>.nvda-
 
 The firmware is not part of the add-on. While none is installed, NVDA says that no firmware files have been found, when it starts and when the synthesizer is chosen, and asks whether to browse for the module files. Modules can also be added and removed under the **DECtalk USB** category in NVDA's settings. You choose Access Solutions' firmware update itself, `dtufirm_v213.zip`, which installs all six languages, or module files taken from it: each is one language, so `DTUUSENG.BIN` alone gives US English only. A zip is accepted when it holds the six modules of firmware 2.13, checked by their SHA-256, whatever the zip is called. Another version or a damaged download is turned away, with an offer to browse for the right one. The modules are copied into the add-on's own folder, in `synthDrivers\firmware`, so they go wherever the add-on goes: a portable copy keeps them, an update of the add-on carries them over, and removing the add-on removes them.
 
-* **Voice:** one entry per installed module (language).
-* **Variant:** the DECtalk speaker (Paul, Betty, Harry, and so on).
+* **Language:** one entry per installed module. It is NVDA's own Language box, translated as NVDA is.
+* **Voice:** the DECtalk speaker, by the name DEC gave it (Perfect Paul, Beautiful Betty, Huge Harry, and so on).
 * **Rate:** 75–600 words per minute.
-* **Pitch, inflection:** relative to each speaker's own pitch and range.
+* **Pitch, inflection:** the whole of what the unit allows: an average pitch of 50–350 Hz, and a pitch range of 0–250%. Choosing a voice sets them to that speaker's own, such as 24 and 40 for Paul's 122 Hz and 100%. While they are there, each language speaks with its own version of the speaker.
 * **Volume:** uses the unit's own volume control.
 * **Output filter:** an option for the headphone-jack sound.
 * **Enable classic voices:** on at first, as on a real unit: DECtalk's classic intonation and phrasing (`[:mode reading on]`). Off uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way; see "Reading mode" in [docs/HARDWARE.md](docs/HARDWARE.md).
+* **Accept embedded DECtalk commands in text:** off at first. On, `[:commands]` and `[phonemes]` in what NVDA reads take effect, as with the SAPI voices; control characters never do, and the settings are sent again before the next speech.
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 

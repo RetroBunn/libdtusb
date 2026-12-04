@@ -30,7 +30,7 @@ import addonHandler
 import config
 import languageHandler
 import nvwave
-from autoSettingsUtils.driverSetting import BooleanDriverSetting
+from autoSettingsUtils.driverSetting import BooleanDriverSetting, DriverSetting
 from logHandler import log
 from speech.commands import (
 	BreakCommand,
@@ -71,15 +71,32 @@ MIN_WPM = 75
 MAX_WPM = 600
 DEFAULT_WPM = 180
 
+#: [:dv ap n], the average pitch in Hz, and [:dv pr n], the pitch range in
+#: percent, accept these. NVDA's Pitch and Inflection sliders cover them in
+#: full, 0 to 100 on the slider being the lowest to the highest.
+MIN_PITCH = 50
+MAX_PITCH = 350
+MAX_RANGE = 250
+
+#: The id of the Language box. Not "language": NVDA uses that for the code of
+#: the language being spoken, and availableLanguages for the set of codes.
+#: NVDA finds a box's choices at "available" + id.capitalize() + "s", so the
+#: id is one word in lower case (availableDtulanguages).
+LANGUAGE_SETTING = "dtulanguage"
+
 _SLOT_BY_ID = {module.id: slot for slot, module in MODULES.items()}
 
 # Text sent to the unit: control characters would be commands (Ctrl-C stops
 # speech, Ctrl-A starts an extended command) and "[" starts a [:command] or
-# phonemes, so none of them may come from the text NVDA speaks. The unit reads
-# Latin-1, so other characters are replaced by their nearest Latin-1 form.
-_TEXT_MAP = {c: " " for c in range(0x20)}
-_TEXT_MAP.update({c: None for c in range(0x7F, 0xA0)})
-_TEXT_MAP.update({ord("["): " ", ord("]"): " ", 0xA0: " "})
+# phonemes, so none of them may come from the text NVDA speaks, unless the
+# user accepts embedded commands, which lets "[" and "]" through. Control
+# characters never are. The unit reads Latin-1, so other characters are
+# replaced by their nearest Latin-1 form.
+_COMMANDS_MAP = {c: " " for c in range(0x20)}
+_COMMANDS_MAP.update({c: None for c in range(0x7F, 0xA0)})
+_COMMANDS_MAP[0xA0] = " "
+_TEXT_MAP = dict(_COMMANDS_MAP)
+_TEXT_MAP.update({ord("["): " ", ord("]"): " "})
 _SUBSTITUTES = {
 	"‘": "'",
 	"’": "'",
@@ -101,8 +118,11 @@ _SUBSTITUTES = {
 }
 
 
-def _encodeText(text: str) -> bytes:
-	text = text.translate(_TEXT_MAP)
+def _encodeText(text: str, commands: bool = False) -> bytes:
+	"""text as the unit reads it. With commands, "[" and "]" are kept, so
+	[:commands] and [phonemes] in it take effect."""
+	table = _COMMANDS_MAP if commands else _TEXT_MAP
+	text = text.translate(table)
 	try:
 		return text.encode("latin-1")
 	except UnicodeEncodeError:
@@ -117,7 +137,7 @@ def _encodeText(text: str) -> bytes:
 			decomposed = unicodedata.normalize("NFKD", ch)
 			substitute = "".join(
 				c for c in decomposed if ord(c) < 0x100 and not unicodedata.combining(c)
-			).translate(_TEXT_MAP)
+			).translate(table)
 		out.append(substitute or " ")
 	return "".join(out).encode("latin-1")
 
@@ -128,6 +148,70 @@ def _clamp(value: int, low: int, high: int) -> int:
 
 def _wordsPerMinute(rate: int) -> int:
 	return _clamp(round(MIN_WPM + rate * (MAX_WPM - MIN_WPM) / 100), MIN_WPM, MAX_WPM)
+
+
+def _pitchPercent(averagePitch: int) -> int:
+	"""Where an average pitch, in Hz, is on NVDA's Pitch slider."""
+	return _clamp(round((averagePitch - MIN_PITCH) * 100 / (MAX_PITCH - MIN_PITCH)), 0, 100)
+
+
+def _pitchFromPercent(percent: int) -> int:
+	return _clamp(round(MIN_PITCH + percent * (MAX_PITCH - MIN_PITCH) / 100), MIN_PITCH, MAX_PITCH)
+
+
+def _rangePercent(pitchRange: int) -> int:
+	"""Where a pitch range, in percent, is on NVDA's Inflection slider."""
+	return _clamp(round(pitchRange * 100 / MAX_RANGE), 0, 100)
+
+
+def _rangeFromPercent(percent: int) -> int:
+	return _clamp(round(percent * MAX_RANGE / 100), 0, MAX_RANGE)
+
+
+def _migrateSettings(section) -> bool:
+	"""Move settings saved by earlier builds of the add-on to this one's. In
+	those, the Voice box was the language and the Variant box the speaker, and
+	pitch and inflection were relative to the speaker's own, 50 being the
+	speaker's own and 0 and 100 an octave lower and higher. Now the language
+	is in its own box, the speaker in Voice, and pitch and inflection are
+	absolute (see _pitchPercent). section is the add-on's section of NVDA's
+	configuration, or anything indexed the same way. Returns whether anything
+	was moved: a section whose Voice is already a speaker is left alone."""
+
+	def saved(key):
+		try:
+			return section[key]
+		except KeyError:
+			return None
+
+	slot = _SLOT_BY_ID.get(saved("voice"))
+	if slot is None:
+		return False
+	speaker = saved("variant")
+	if speaker not in SPEAKERS:
+		speaker = DEFAULT_SPEAKER
+	ownPitch, ownRange = SPEAKERS[speaker].defaults(slot)
+	section[LANGUAGE_SETTING] = MODULES[slot].id
+	section["voice"] = speaker
+	pitch = saved("pitch")
+	if pitch is not None:
+		averagePitch = _clamp(round(ownPitch * 2 ** ((int(pitch) - 50) / 50)), MIN_PITCH, MAX_PITCH)
+		section["pitch"] = _pitchPercent(averagePitch)
+	inflection = saved("inflection")
+	if inflection is not None:
+		section["inflection"] = _rangePercent(_clamp(round(ownRange * int(inflection) / 50), 0, MAX_RANGE))
+	return True
+
+
+def _languageSetting():
+	"""The Language box, labelled with NVDA's own translated strings."""
+	nvdaSetting = SynthDriver.LanguageSetting()
+	return DriverSetting(
+		LANGUAGE_SETTING,
+		nvdaSetting.displayNameWithAccelerator,
+		availableInSettingsRing=True,
+		displayName=nvdaSetting.displayName,
+	)
 
 
 def _attenuation(volume: int) -> int:
@@ -159,6 +243,9 @@ class _Worker:
 		self.queue = collections.deque()
 		#: Incremented by every cancel: work from an older generation is dropped.
 		self.gen = 0
+		#: NVDA's index marks queued and not yet reached. Only these are
+		#: reported: an [:index mark] in text with embedded commands is not one.
+		self.expected: set[int] = set()
 		self.stopRequested = False
 		self.quit = False
 		#: The module the unit runs, or is switching to.
@@ -176,9 +263,10 @@ class _Worker:
 		self._stopAfterSync = False
 		self._syncCounter = 0
 
-	def enqueue(self, items):
+	def enqueue(self, items, indexes=()):
 		with self.cond:
 			self.queue.extend(items)
+			self.expected.update(indexes)
 			self.cond.notify()
 
 	def run(self):
@@ -241,7 +329,7 @@ class _Worker:
 		syncId = SYNC_BASE + self._syncCounter
 		self._unit.write(
 			b"\x01l%d" % (slot - 1)
-			+ self._synth._settingsCommand(slot)
+			+ self._synth._settingsCommand()
 			+ b"[:index mark %d]\x0b" % syncId,
 		)
 		self._syncId = syncId
@@ -306,7 +394,8 @@ class _Worker:
 		with self.cond:
 			if gen != self.gen or self.stopRequested:
 				return
-		indexes = [(i, p) for i, p in events if 0 < i < SYNC_BASE]
+			indexes = [(i, p) for i, p in events if i in self.expected]
+			self.expected.difference_update(i for i, _ in indexes)
 		pcm = pcm[cut * 2 :]
 		pieces = self._split(pcm, start + cut, indexes)
 		if not pieces:
@@ -406,8 +495,10 @@ class SynthDriver(SynthDriver):
 	description = firmwareUi.TITLE
 
 	supportedSettings = (
+		# Language before Voice, as NVDA orders them. The voices are the
+		# DECtalk speakers, the same in every language.
+		_languageSetting(),
 		SynthDriver.VoiceSetting(),
-		SynthDriver.VariantSetting(),
 		SynthDriver.RateSetting(),
 		SynthDriver.PitchSetting(),
 		SynthDriver.InflectionSetting(),
@@ -429,6 +520,16 @@ class SynthDriver(SynthDriver):
 			_("Enable classic voices"),
 			availableInSettingsRing=False,
 			defaultVal=True,
+		),
+		BooleanDriverSetting(
+			"embeddedCommands",
+			# Translators: A DECtalk USB (emulated) voice setting: let DECtalk commands in
+			# the text, such as [:rate 300] or [:np], and phonemes in brackets, take effect
+			# instead of being read as text. The access key is the only letter of the
+			# label that is free on that page.
+			_("Accept embedded DECtal&k commands in text"),
+			availableInSettingsRing=False,
+			defaultVal=False,
 		),
 	)
 	supportedCommands = {
@@ -466,11 +567,16 @@ class SynthDriver(SynthDriver):
 		self._installed = installed
 		self._speaker = DEFAULT_SPEAKER
 		self._rate = round((DEFAULT_WPM - MIN_WPM) * 100 / (MAX_WPM - MIN_WPM))
-		self._pitch = 50
-		self._inflection = 50
+		#: The average pitch (Hz) and pitch range (%) chosen with the sliders,
+		#: or None while a slider is at the speaker's own: then each language
+		#: module speaks with its own version of the speaker, as the unit does.
+		self._averagePitch: int | None = None
+		self._pitchRange: int | None = None
 		self._volume = 100
 		self._outputFilter = False
 		self._classicVoices = True
+		self._embeddedCommands = False
+		self._migrateConfig()
 		self._slot = self._initialSlot()
 		#: The module the unit will be running after everything queued so far.
 		self._streamSlot = self._slot
@@ -510,13 +616,32 @@ class SynthDriver(SynthDriver):
 		"""Start on the configured module, so that loading the settings does
 		not switch modules straight away; else on one for NVDA's language."""
 		try:
-			slot = _SLOT_BY_ID.get(config.conf["speech"][self.name]["voice"])
+			slot = _SLOT_BY_ID.get(config.conf["speech"][self.name][LANGUAGE_SETTING])
 		except Exception:
 			slot = None
 		if slot in self._installed:
 			return slot
 		fallback = US_ENGLISH if US_ENGLISH in self._installed else min(self._installed)
 		return self._slotForLanguage(languageHandler.getLanguage(), fallback)
+
+	def _migrateConfig(self):
+		"""Move settings saved by an earlier build to this one's (see
+		_migrateSettings), before anything reads them."""
+		try:
+			section = config.conf["speech"][self.name]
+		except Exception:
+			return  # nothing saved yet
+		try:
+			if _migrateSettings(section):
+				log.info("dtusbemu: moved the settings of an earlier build to the Language and Voice boxes")
+		except Exception:
+			log.debugWarning("dtusbemu: could not move the settings of an earlier build", exc_info=True)
+
+	def loadSettings(self, onlyChanged=False):
+		# Also when a configuration profile is switched to, whose settings may
+		# have been saved by an earlier build.
+		self._migrateConfig()
+		super().loadSettings(onlyChanged)
 
 	def terminate(self):
 		# NVDA 2026 saves the settings here, through the getters below.
@@ -540,12 +665,15 @@ class SynthDriver(SynthDriver):
 
 	def speak(self, speechSequence):
 		items = []
+		indexes = []
 		buffer = bytearray()
 		slot = self._streamSlot
 		want = self._slot
 		inline = False
+		commands = self._embeddedCommands
+		embedded = False
 		if self._needSettings:
-			buffer += self._settingsCommand(slot)
+			buffer += self._settingsCommand()
 			self._needSettings = False
 
 		def useModule():
@@ -560,12 +688,15 @@ class SynthDriver(SynthDriver):
 
 		for item in speechSequence:
 			if isinstance(item, str):
-				text = _encodeText(item)
+				text = _encodeText(item, commands)
 				if text.strip():
 					useModule()
+				if commands and b"[" in text:
+					embedded = True
 				buffer += text
 			elif isinstance(item, IndexCommand):
 				buffer += b"[:index mark %d]" % item.index
+				indexes.append(item.index)
 			elif isinstance(item, LangChangeCommand):
 				want = self._slotForLanguage(item.lang, self._slot)
 			elif isinstance(item, CharacterModeCommand):
@@ -578,7 +709,7 @@ class SynthDriver(SynthDriver):
 					buffer += b"[_<%d>]" % min(item.time, 30000)
 			elif isinstance(item, PitchCommand):
 				useModule()
-				buffer += self._pitchCommand(slot, item.newValue, self._inflection)
+				buffer += self._inlinePitchCommand(slot, item)
 				inline = True
 			elif isinstance(item, RateCommand):
 				useModule()
@@ -600,13 +731,18 @@ class SynthDriver(SynthDriver):
 		self._streamSlot = slot
 		if inline:
 			self._inlineChanges = True
-		self._worker.enqueue(items)
+		if embedded:
+			# Commands in the text may have changed the speaker, rate or modes
+			# for good: the settings go out again before the next speech.
+			self._needSettings = True
+		self._worker.enqueue(items, indexes)
 
 	def cancel(self):
 		worker = self._worker
 		with worker.cond:
 			worker.gen += 1
 			worker.queue.clear()
+			worker.expected.clear()
 			worker.stopRequested = True
 			self._streamSlot = worker.unitSlot
 			worker.cond.notify()
@@ -622,25 +758,35 @@ class SynthDriver(SynthDriver):
 
 	# Commands
 
-	def _settingsCommand(self, slot: int) -> bytes:
-		"""Every speech setting, for the stream running module slot."""
+	def _settingsCommand(self) -> bytes:
+		"""Every speech setting. The speaker command sets the whole of the
+		speaker's own voice, in whichever module is running; [:dv] then sets
+		the average pitch and pitch range only where the sliders have moved
+		from the speaker's own."""
+		shape = b""
+		if self._averagePitch is not None:
+			shape += b" ap %d" % self._averagePitch
+		if self._pitchRange is not None:
+			shape += b" pr %d" % self._pitchRange
 		return (
 			b"[:phoneme arpabet speak on][:mode spell off]"
 			+ (b"[:mode reading on]" if self._classicVoices else b"[:mode reading off]")
 			+ b"[:%s]" % SPEAKERS[self._speaker].code
-			+ self._pitchCommand(slot, self._pitch, self._inflection)
+			+ (b"[:dv%s]" % shape if shape else b"")
 			+ b"[:rate %d][:vol att %d]" % (_wordsPerMinute(self._rate), _attenuation(self._volume))
 		)
 
-	def _pitchCommand(self, slot: int, pitch: int, inflection: int) -> bytes:
-		"""[:dv ap pr] for the speaker: 50 is the speaker's own average pitch
-		and pitch range in that module; pitch 0 and 100 are an octave below
-		and above, inflection 0 is monotone and 100 twice the normal range."""
-		averagePitch, pitchRange = SPEAKERS[self._speaker].defaults(slot)
-		return b"[:dv ap %d pr %d]" % (
-			_clamp(round(averagePitch * 2 ** ((pitch - 50) / 50)), 50, 350),
-			_clamp(round(pitchRange * inflection / 50), 0, 250),
-		)
+	def _inlinePitchCommand(self, slot: int, command: PitchCommand) -> bytes:
+		"""[:dv ap] for NVDA's pitch command in the stream running module slot,
+		such as the raised pitch of a capital letter. Back at the configured
+		pitch, it is the exact one, which may be the speaker's own in slot."""
+		if getattr(command, "isDefault", False) or command.newValue == self._get_pitch():
+			averagePitch = self._averagePitch
+			if averagePitch is None:
+				averagePitch = SPEAKERS[self._speaker].defaults(slot)[0]
+		else:
+			averagePitch = _pitchFromPercent(command.newValue)
+		return b"[:dv ap %d]" % averagePitch
 
 	def _slotForLanguage(self, language: str | None, default: int) -> int:
 		"""The installed module to speak language with, else default."""
@@ -669,32 +815,58 @@ class SynthDriver(SynthDriver):
 
 	# Settings
 
-	def _get_voice(self) -> str:
+	def _get_dtulanguage(self) -> str:
 		return MODULES[self._slot].id
 
-	def _set_voice(self, voice: str):
-		slot = _SLOT_BY_ID.get(voice)
+	def _set_dtulanguage(self, language: str):
+		slot = _SLOT_BY_ID.get(language)
 		if slot not in self._installed:
-			raise ValueError(f"No installed DECtalk USB speech module {voice!r}")
-		# The switch itself happens before the next speech (see speak).
+			# Loading the settings passes on whatever was saved, and a module may
+			# have been removed since: the language stays as it is.
+			log.debugWarning(f"dtusbemu: no installed speech module {language!r}")
+			return
+		# The switch itself happens before the next speech (see speak). The
+		# sliders keep their values; at the speaker's own, that is the
+		# speaker's own in the new language too.
 		self._slot = slot
 
-	def _getAvailableVoices(self):
+	def _get_availableDtulanguages(self):
 		return OrderedDict(
 			(MODULES[slot].id, VoiceInfo(MODULES[slot].id, MODULES[slot].name, MODULES[slot].language))
 			for slot in sorted(self._installed)
 		)
 
-	def _get_variant(self) -> str:
+	def _get_language(self) -> str:
+		"""The language spoken, for NVDA's own use (character descriptions,
+		symbols); the voices have none of their own."""
+		return MODULES[self._slot].language
+
+	def _get_availableLanguages(self) -> set:
+		return {MODULES[slot].language for slot in self._installed}
+
+	def _get_voice(self) -> str:
 		return self._speaker
 
-	def _set_variant(self, variant: str):
-		if variant in SPEAKERS:
-			self._speaker = variant
-			self._needSettings = True
+	def _set_voice(self, voice: str):
+		if voice not in SPEAKERS:
+			# NVDA then keeps the voice it has (synthDriverHandler.loadSettings).
+			raise ValueError(f"No DECtalk speaker {voice!r}")
+		if voice == self._speaker:
+			return
+		self._speaker = voice
+		# Each voice comes with its own pitch and pitch range: the sliders go
+		# to them.
+		self._averagePitch = None
+		self._pitchRange = None
+		self._needSettings = True
 
-	def _getAvailableVariants(self):
+	def _getAvailableVoices(self):
 		return OrderedDict((s.id, VoiceInfo(s.id, s.name)) for s in SPEAKERS.values())
+
+	def _ownPitch(self) -> tuple[int, int]:
+		"""The speaker's own average pitch and pitch range, in the language
+		chosen in the Language box."""
+		return SPEAKERS[self._speaker].defaults(self._slot)
 
 	def _get_rate(self) -> int:
 		return self._rate
@@ -703,18 +875,38 @@ class SynthDriver(SynthDriver):
 		self._rate = rate
 		self._needSettings = True
 
+	# Pitch and inflection cover all the unit allows, 50 to 350 Hz of average
+	# pitch and 0 to 250% of pitch range, so a voice's own values are where
+	# they are on that scale: Paul's 122 Hz is 24 on the Pitch slider. Setting
+	# a slider to where it already is keeps the exact value, which a
+	# percentage may only round to (Betty's 208 Hz is 53, which is 209 Hz).
+
 	def _get_pitch(self) -> int:
-		return self._pitch
+		averagePitch = self._averagePitch
+		if averagePitch is None:
+			averagePitch = self._ownPitch()[0]
+		return _pitchPercent(averagePitch)
 
 	def _set_pitch(self, pitch: int):
-		self._pitch = pitch
+		pitch = _clamp(int(pitch), 0, 100)
+		if pitch == self._get_pitch():
+			return
+		own = self._ownPitch()[0]
+		self._averagePitch = None if pitch == _pitchPercent(own) else _pitchFromPercent(pitch)
 		self._needSettings = True
 
 	def _get_inflection(self) -> int:
-		return self._inflection
+		pitchRange = self._pitchRange
+		if pitchRange is None:
+			pitchRange = self._ownPitch()[1]
+		return _rangePercent(pitchRange)
 
 	def _set_inflection(self, inflection: int):
-		self._inflection = inflection
+		inflection = _clamp(int(inflection), 0, 100)
+		if inflection == self._get_inflection():
+			return
+		own = self._ownPitch()[1]
+		self._pitchRange = None if inflection == _rangePercent(own) else _rangeFromPercent(inflection)
 		self._needSettings = True
 
 	def _get_volume(self) -> int:
@@ -740,3 +932,12 @@ class SynthDriver(SynthDriver):
 		pitch accents; the voices are the same."""
 		self._classicVoices = bool(on)
 		self._needSettings = True
+
+	def _get_embeddedCommands(self) -> bool:
+		return self._embeddedCommands
+
+	def _set_embeddedCommands(self, on: bool):
+		"""Let [:commands] and [phonemes] in the text through. Control
+		characters never are; and after text with commands in it, the settings
+		are sent again (see speak)."""
+		self._embeddedCommands = bool(on)
