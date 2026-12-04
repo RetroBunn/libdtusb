@@ -259,7 +259,9 @@ The firmware is not part of the add-on. NVDA asks for it when the synthesizer is
 
 It also supports index marks, spelling, pauses, and NVDA's automatic language switching. Switching language restarts the unit into the other module, as on the real unit. The other modules' start-up beep is kept, but the US module's spoken greeting is left out.
 
-`nvda/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file. The add-on has not yet been run inside NVDA itself.
+`nvda/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file.
+
+Status: works in NVDA 2026.3.
 
 ## SAPI 5 voices
 
