@@ -4,16 +4,16 @@ What libdtusb models, and how it was worked out from the firmware images and the
 
 ## Processor and memory
 
-The speech modules (`DTU*.BIN`) are ARM code for a **Freescale i.MX1 (MC9328MX1/MXL), ARM920T core, ARMv4T**. The manual calls it a "150 MHz Motorola DragonBall" (the i.MX1 started out as the DragonBall MX1), with 32 MB of SDRAM and 16 MB of flash. The peripheral addresses the boot code programs match the i.MX1 map exactly: SDRAMC `0x221000`, EIM `0x220000`, CRM `0x21B000`, GPIO `0x21C000`, AITC `0x223000`, UART1 `0x206000`, SSI `0x218000`.
+The speech modules (`DTU*.BIN`) are ARM code for a Freescale i.MX1 (MC9328MX1/MXL), ARM920T core, ARMv4T. The manual calls it a "150 MHz Motorola DragonBall" (the i.MX1 started out as the DragonBall MX1), with 32 MB of SDRAM and 16 MB of flash. The peripheral addresses the boot code programs match the i.MX1 map exactly: SDRAMC `0x221000`, EIM `0x220000`, CRM `0x21B000`, GPIO `0x21C000`, AITC `0x223000`, UART1 `0x206000`, SSI `0x218000`.
 
 The second chip is a Cypress EZ-USB AN2131 (8051). `DTUEE26.IIC` is its EEPROM image (`0xB2` load-format header). It bridges USB, or the RS-232 port, to the speech processor's UART. libdtusb does not emulate it, but its behaviour is described in "EZ-USB and the Windows drivers".
 
 | Region | Physical | Notes |
 |---|---|---|
 | Flash (CS0) | `0x10000000`, 16 MiB | also aliased at `0` before the MMU is on |
-| SDRAM (CSD0) | `0x08000000`, 32 MiB | stacks at `0x09C00000`–`0x09E00000`, page table at `0x09F00000` |
+| SDRAM (CSD0) | `0x08000000`, 32 MiB | stacks at `0x09C00000` to `0x09E00000`, page table at `0x09F00000` |
 | eSRAM | `0x00300000`, 128 KiB | |
-| Peripherals | `0x00200000`–`0x00224FFF` | |
+| Peripherals | `0x00200000` to `0x00224FFF` | |
 
 ## Flash layout
 
@@ -27,7 +27,7 @@ The second chip is a Cypress EZ-USB AN2131 (8051). `DTUEE26.IIC` is its EEPROM i
 | `0x10500000` | DTUFRNCH.BIN, French |
 | `0x10600000` | DTUGERMN.BIN, German |
 | `0x101E0000` | user dictionary (64 KiB sector) |
-| `0x10F00000` | saved default language, 16-bit, `0`–`5` |
+| `0x10F00000` | saved default language, 16-bit, `0` to `5` |
 | `0x10F10000` | start-up mode, 16-bit: `0x0001` normal, erased (`0xFFFF`) boot monitor |
 
 Each speech module is linked for its own 1 MiB slot. The reset code does `ldr r0,=label; sub r0,r0,r4`, where `label` is an absolute flash address, so the slot can be read out of the image itself.
@@ -47,7 +47,7 @@ The bootloader picks the module to start, using the saved default language. libd
 
 Input that is in the old module's buffers when it jumps is lost. A host that sends `Hello. ^Al4Bonjour` in one burst loses `Bonjour` on the real unit too, because the bytes arrive well before the old module gets round to the switch. `dtusb_write` therefore behaves like a careful host. After a language select it holds back the following bytes until the new module has started and gone idle, with a 5 s limit.
 
-Selecting a slot that holds no module would crash a real unit, so libdtusb replaces the digit with one the firmware ignores. Digits `6`–`9` would jump past the last slot.
+Selecting a slot that holds no module would crash a real unit, so libdtusb replaces the digit with one the firmware ignores. Digits `6` to `9` would jump past the last slot.
 
 ### Boot sequence (per module)
 
@@ -70,10 +70,10 @@ The firmware also kicks source 42 and source 30 through `INTFRCH`/`INTFRCL` (sof
 
 ## Host link: UART1
 
-All host traffic reaches the speech processor through UART1, in **both** USB and serial modes, by way of the EZ-USB. The 8051 has two UARTs: UART0 talks to UART1 here, and UART1 is the RS-232 port. The speech firmware never reads a GPIO input that could be the mode switch; the 8051 does the switching.
+All host traffic reaches the speech processor through UART1, in both USB and serial modes, by way of the EZ-USB. The 8051 has two UARTs: UART0 talks to UART1 here, and UART1 is the RS-232 port. The speech firmware never reads a GPIO input that could be the mode switch; the 8051 does the switching.
 
-* **19200 baud, 8N1** on this link. The firmware sets `UBIR = 0xBF`, `UBMR = 0x270F`, `UFCR.RFDIV = /6` with PERCLK1 at 96 MHz (`PCDR = 0x002100B0`, PCLK_DIV1 = 0). The 8051 runs its UART0 at the same rate (Timer 2, `RCAP2 = 0xFFD9`: 24 MHz / (32 × 39) = 19230).
-* The **9600 baud, 8N1** in the manual is the RS-232 port: 8051 UART1, Timer 1 with `TH1 = 0xD9`, `CKCON.T1M` and `SMOD1` set (6 MHz / 16 / 39 = 9615). The 8051 buffers between the two rates.
+* The link runs at 19200 baud, 8N1. The firmware sets `UBIR = 0xBF`, `UBMR = 0x270F`, `UFCR.RFDIV = /6` with PERCLK1 at 96 MHz (`PCDR = 0x002100B0`, PCLK_DIV1 = 0). The 8051 runs its UART0 at the same rate (Timer 2, `RCAP2 = 0xFFD9`: 24 MHz / (32 × 39) = 19230).
+* The 9600 baud, 8N1 in the manual is the RS-232 port: 8051 UART1, Timer 1 with `TH1 = 0xD9`, `CKCON.T1M` and `SMOD1` set (6 MHz / 16 / 39 = 9615). The 8051 buffers between the two rates.
 * The boot monitor uses 57600 baud on the link (`RCAP2 = 0xFFF3`); the Access Solutions utility switches the 8051 to it (see below).
 * Host bytes reach the RX FIFO at 19200 baud, which is how USB hosts see the unit. The emulated host waits while CTS is deasserted.
 * `UCR2.CTSC` is set, so CTS follows the RX FIFO level (threshold 1). The RX interrupt fires at 1 byte.
@@ -94,8 +94,6 @@ Plain DECtalk text and `[:commands]`, as on a DECtalk Express. Text is held unti
 | `[:flush]` | discard everything before it, as Ctrl-C does, then go on (see "The speech engine") |
 | Ctrl-N | pause; replies with the last index reached |
 | Ctrl-O | resume |
-
-**Power status and batteries.** The unit can run on batteries, an external adapter or USB power, and `[:power status]` (or `[:POWER STATUS]`) says which; the reply has no `\n\r` before it. The handler (`0x101011B8` in the US module, at the same place in every module) reads GPIO port B's pin levels (`SSR`, `0x0021C124`): pin 8 high means external, otherwise pin 11 high means USB, otherwise battery. Those two reads are the only places any module reads an input pin. The firmware never enables a GPIO interrupt or uses the i.MX1's ADC, so it cannot measure the battery voltage. It has no low-battery warning, spoken or beeped: its only battery wording is pronunciation-dictionary entries such as "battery" and "charge". The EZ-USB firmware's only phrases are its two mode announcements. In the emulator every input pin reads high, so `[:power status]` answers `[:power external]`.
 | Ctrl-A `@` | reset the speech engine |
 | Ctrl-A `l` *n* | switch to language *n* (`0` US, `1` UK, `2` Castilian, `3` Latin American, `4` French, `5` German) |
 | Ctrl-A `ls` *n* | switch and save *n* as the default (`0x10F00000`) |
@@ -107,9 +105,11 @@ Plain DECtalk text and `[:commands]`, as on a DECtalk Express. Text is held unti
 | Ctrl-A Ctrl-B `B` / `N` | set boot-monitor / normal start-up mode (`0x10F10000`) for the next power-up |
 | Ctrl-A Ctrl-B `Q` | (boot monitor only) replies its 16-bit version |
 
-All of these were checked against the emulated unit, except `Q`, which comes from the Access Solutions utility; `tests/apitest.c` covers most of them. The utility calls the dictionary reply a "16 bit CRC"; it is a plain sum. Bytes `0x04`–`0x07` have no effect on the speech firmware.
+All of these were checked against the emulated unit, except `Q`, which comes from the Access Solutions utility; `tests/apitest.c` covers most of them. The utility calls the dictionary reply a "16 bit CRC"; it is a plain sum. Bytes `0x04` to `0x07` have no effect on the speech firmware.
 
-**A single Ctrl-C can miss speech.** A Ctrl-C that arrives just as the firmware hands text on to its synthesizer flushes the text still waiting but not what is being handed on. The rest of it then plays after whatever is sent next. In spelled text, index marks after the stop point are flushed even so. On the emulated unit, stopping a spelled alphabet and an ordinary sentence at every 64th sample from 256 to 8192, a single Ctrl-C missed at 1 to 4 of the 124 moments for each. A second Ctrl-C 23 ms (256 samples) later caught every case, so `dtusb_stop()` sends two. Text written after the stop is held until the second one has gone out. The race is in the firmware, so a real unit should have it too, though how often depends on its exact timing.
+The unit can run on batteries, an external adapter or USB power, and `[:power status]` (or `[:POWER STATUS]`) says which; the reply has no `\n\r` before it. The handler (`0x101011B8` in the US module, at the same place in every module) reads GPIO port B's pin levels (`SSR`, `0x0021C124`): pin 8 high means external, otherwise pin 11 high means USB, otherwise battery. Those two reads are the only places any module reads an input pin. The firmware never enables a GPIO interrupt or uses the i.MX1's ADC, so it cannot measure the battery voltage. It has no low-battery warning, spoken or beeped: its only battery wording is pronunciation-dictionary entries such as "battery" and "charge". The EZ-USB firmware's only phrases are its two mode announcements. In the emulator every input pin reads high, so `[:power status]` answers `[:power external]`.
+
+A single Ctrl-C can miss speech. A Ctrl-C that arrives just as the firmware hands text on to its synthesizer flushes the text still waiting but not what is being handed on. The rest of it then plays after whatever is sent next. In spelled text, index marks after the stop point are flushed even so. On the emulated unit, stopping a spelled alphabet and an ordinary sentence at every 64th sample from 256 to 8192, a single Ctrl-C missed at 1 to 4 of the 124 moments for each. A second Ctrl-C 23 ms (256 samples) later caught every case, so `dtusb_stop()` sends two. Text written after the stop is held until the second one has gone out. The race is in the firmware, so a real unit should have it too, though how often depends on its exact timing.
 
 Each time a module starts, at power-on or after a language switch (Ctrl-A `l` *n* restarts the unit into the new module), it announces itself:
 
@@ -148,16 +148,16 @@ Other commands, as measured on the emulated unit:
 
 ## The speech engine
 
-The speech modules run DECtalk, the text-to-speech engine Digital Equipment Corporation developed and Fonix later owned. `VERS.H` in the firmware update gives the engine version as `0x463C`, DECtalk 4.63. Three sets of DECtalk source code show how the modules were made: "Ad 2", an advanced-development beta of DECtalk 5.0 from 2003–04, which one of DECtalk's original developers shared on the DECtalk mailing list in 2015; the source of DECtalk 4.63, which a former Fonix employee shared in 2022; and, from the same 2022 release, a beta of DECtalk 5.1, which became FonixTalk, with a copy of the 4.64 Klatt engine beside its own. They are the sources the DECtalk community's revival project, [dectalk/dectalk](https://github.com/dectalk/dectalk), is built from. Nothing from any of them is included with libdtusb; what follows compares them with the firmware, and with what the emulated unit does.
+The speech modules run DECtalk, the text-to-speech engine Digital Equipment Corporation developed and Fonix later owned. `VERS.H` in the firmware update gives the engine version as `0x463C`, DECtalk 4.63. Three sets of DECtalk source code show how the modules were made: "Ad 2", an advanced-development beta of DECtalk 5.0 from 2003 and 2004, which one of DECtalk's original developers shared on the DECtalk mailing list in 2015; the source of DECtalk 4.63, which a former Fonix employee shared in 2022; and, from the same 2022 release, a beta of DECtalk 5.1, which became FonixTalk, with a copy of the 4.64 Klatt engine beside its own. They are the sources the DECtalk community's revival project, [dectalk/dectalk](https://github.com/dectalk/dectalk), is built from. Nothing from any of them is included with libdtusb; what follows compares them with the firmware, and with what the emulated unit does.
 
 ### A build for Access Solutions
 
-The 4.63 source has an `ACCESS_SOLUTIONS` build switch. With it, the engine starts with citation mode and reading mode on (`MODE_CITATION | MODE_READING`), and US English takes its speakers from a file of its own, `P_us_vdf1mikeC.h`, rather than the standard one. The 5.1 source's shared settings (`dectalkf.h`) add that the switch turns off HLSyn and turns on embedded index marks and the complete dictionary.
+The 4.63 source has an `ACCESS_SOLUTIONS` build switch. With it, the engine starts with citation mode and reading mode on (`MODE_CITATION | MODE_READING`), and US English takes its speakers from a file of its own, `P_us_vdf1mikeC.h` (MikeC presumably being named after Mike Cozzalino, Access Solution's founder), rather than the standard one. The 5.1 source's shared settings (`dectalkf.h`) add that the switch turns off HLSyn and turns on embedded index marks and the complete dictionary.
 
 The switch also changes two things a host can see, both confirmed on the emulated unit:
 
-* **`[:flush]`.** Only this build, and the old MS-DOS one, have the command. On the unit it discards everything queued before it, as Ctrl-C does, and the text after it is spoken as usual. Two sentences with index marks around each, with `[:flush]` between them: the first sentence and its marks never come, and the second is spoken, with its marks at the right times.
-* **A shorter pause when `[:sync]` forces out text that ends at a comma.** The comma's pause is shortened while that text is spoken: on the emulated unit, by about 50 ms, from 0.16–0.20 s to 0.11–0.15 s. The source does the same for Ctrl-K, but on the unit Ctrl-K leaves the pause as it is.
+* `[:flush]`: only this build, and the old MS-DOS one, have the command. On the unit it discards everything queued before it, as Ctrl-C does, and the text after it is spoken as usual. Two sentences with index marks around each, with `[:flush]` between them: the first sentence and its marks never come, and the second is spoken, with its marks at the right times.
+* A shorter pause when `[:sync]` forces out text that ends at a comma: that comma's pause is about 50 ms shorter on the emulated unit, 0.11 to 0.15 s instead of 0.16 to 0.20 s. The source does the same for Ctrl-K, but on the unit Ctrl-K leaves the pause as it is.
 
 The US module's speaker tables (below) are that file: of the 667 values it gives the nine speakers in both tables, all but 20 are the same in the firmware. Of those 20, 16 are output gains, which that source compiles in only with `FP_VTM` and the firmware does not have, and 4 are Paul's smoothness and `NF`, in both tables. The 5.1 source's copy of the file, beside its 4.64 engine, is the same as 4.63's. The firmware's speaker records are also shorter than either source's (38 values, against 50 and 80). So the firmware was built from a slightly different revision than the ones that survive.
 
@@ -174,7 +174,7 @@ DECtalk 5.0 brought a pseudo-articulatory voice model, HLSyn, based on work by K
 * Pitch accents are half the size: with the mode off, the impulse of each pitch command is doubled.
 * The /t/ at the start of "to" after a syllable is flapped.
 
-On the emulated unit, speech with `[:mode reading on]` is identical, sample for sample, to an untouched unit's. With `[:mode reading off]`, every speaker's median pitch is 1–2% higher and moves more, the timing is unchanged, and the sound is slightly brighter. Ad 2 has no reading mode.
+On the emulated unit, speech with `[:mode reading on]` is identical, sample for sample, to an untouched unit's. With `[:mode reading off]`, every speaker's median pitch is 1 to 2% higher and moves more, the timing is unchanged, and the sound is slightly brighter. Ad 2 has no reading mode.
 
 ### Voice parameters
 
@@ -184,55 +184,55 @@ Each speaker is a record of 38 little-endian 16-bit values, in this order. The m
 
 | `[:dv]` | Field | Meaning | Limits |
 |---|---|---|---|
-| `sx` | SEX | 1 male, 0 female | 0–1 |
-| `sm` | SM | smoothness: spectral tilt offset, in % | 0–100 |
-| `as` | AS | assertiveness: the final pitch fall, in % | 0–200 |
-| `ap` | AP | average pitch, in Hz | 50–350 |
-| `pr` | PR | pitch range, in % of Paul's | 0–250 |
-| `br` | BR | breathiness, in dB | 0–72 |
-| `ri` | RI | richness: the glottal open phase is 100 − RI % of each period | 0–100 |
-| `nf` | NF | samples added to the open phase | 0–100 |
-| `la` | LA | laryngealization, in %: pitch jitter | 0–100 |
-| `hs` | HS | head size, in % of normal for the sex | 65–145 |
-| `f4`, `b4` | F4, B4 | frequency and bandwidth of the 4th cascade formant, in Hz | 2000–6000, 100–6000 |
-| `f5`, `b5` | F5, B5 | the same for the 5th | 2500–6000, 100–6000 |
-| `f7`, `f8` | F7, F8 | frequencies of the 4th and 5th parallel formants, in Hz | 2500–6000 |
-| `gf` | GF | gain of the frication source, in dB | 0–87 |
-| `gh` | GH | gain of the aspiration source, in dB | 0–87 |
-| `gv` | GV | gain of the voicing source, in dB | 0–87 |
-| `gn` | GN | gain of nasalization, in dB | 0–87 |
-| `g1`–`g4` | G1–G4 | gains of cascade formant resonators 1 to 4, in dB | 0–87 |
-| `g5` | LO | loudness of the voice, in dB | 0–87 |
-| `ft` | FT | pitch-dependent spectral tilt, in % | 0–100 |
-| `bf` | BF | baseline pitch fall, in Hz | 0–90 |
-| `lx` | LX | lax vocal folds next to voiceless sounds, which makes them breathy | 0–100 |
-| `qu` | QU | quickness of larynx gestures, in % | 0–100 |
-| `hr` | HR | hat-pattern pitch rise, in Hz | 2–100 |
-| `sr` | SR | stress-rise pitch impulse, in Hz | 1–100 |
-| `ago` | AGO | HLSyn: glottal opening for sonorants, in mm² × 100 | 0–1500 |
-| `agvo` | AGVO | HLSyn: glottal opening for voiced obstruents, between AGO and AGUO | 0–1800 |
-| `aguo` | AGUO | HLSyn: glottal opening for unvoiced obstruents, typically above 1100 | 0–3000 |
-| none | UNVOW | HLSyn: glottal opening for unstressed vowels | 0–3000 |
-| `chink` | CHINK | HLSyn: area of the chink, a leak at the end of the vocal folds, 0–60 (0.6 mm²) |  |
+| `sx` | SEX | 1 male, 0 female | 0 to 1 |
+| `sm` | SM | smoothness: spectral tilt offset, in % | 0 to 100 |
+| `as` | AS | assertiveness: the final pitch fall, in % | 0 to 200 |
+| `ap` | AP | average pitch, in Hz | 50 to 350 |
+| `pr` | PR | pitch range, in % of Paul's | 0 to 250 |
+| `br` | BR | breathiness, in dB | 0 to 72 |
+| `ri` | RI | richness: the glottal open phase is 100 − RI % of each period | 0 to 100 |
+| `nf` | NF | samples added to the open phase | 0 to 100 |
+| `la` | LA | laryngealization, in %: pitch jitter | 0 to 100 |
+| `hs` | HS | head size, in % of normal for the sex | 65 to 145 |
+| `f4`, `b4` | F4, B4 | frequency and bandwidth of the 4th cascade formant, in Hz | 2000 to 6000, 100 to 6000 |
+| `f5`, `b5` | F5, B5 | the same for the 5th | 2500 to 6000, 100 to 6000 |
+| `f7`, `f8` | F7, F8 | frequencies of the 4th and 5th parallel formants, in Hz | 2500 to 6000 |
+| `gf` | GF | gain of the frication source, in dB | 0 to 87 |
+| `gh` | GH | gain of the aspiration source, in dB | 0 to 87 |
+| `gv` | GV | gain of the voicing source, in dB | 0 to 87 |
+| `gn` | GN | gain of nasalization, in dB | 0 to 87 |
+| `g1` to `g4` | G1 to G4 | gains of cascade formant resonators 1 to 4, in dB | 0 to 87 |
+| `g5` | LO | loudness of the voice, in dB | 0 to 87 |
+| `ft` | FT | pitch-dependent spectral tilt, in % | 0 to 100 |
+| `bf` | BF | baseline pitch fall, in Hz | 0 to 90 |
+| `lx` | LX | lax vocal folds next to voiceless sounds, which makes them breathy | 0 to 100 |
+| `qu` | QU | quickness of larynx gestures, in % | 0 to 100 |
+| `hr` | HR | hat-pattern pitch rise, in Hz | 2 to 100 |
+| `sr` | SR | stress-rise pitch impulse, in Hz | 1 to 100 |
+| `ago` | AGO | HLSyn: glottal opening for sonorants, in mm² × 100 | 0 to 1500 |
+| `agvo` | AGVO | HLSyn: glottal opening for voiced obstruents, between AGO and AGUO | 0 to 1800 |
+| `aguo` | AGUO | HLSyn: glottal opening for unvoiced obstruents, typically above 1100 | 0 to 3000 |
+| none | UNVOW | HLSyn: glottal opening for unstressed vowels | 0 to 3000 |
+| `chink` | CHINK | HLSyn: area of the chink, a leak at the end of the vocal folds, 0 to 60 (0.6 mm²) |  |
 | `oq` | OQ | HLSyn: open quotient, the base share of each cycle the folds are open |  |
 | none |  | output gain, 0 throughout |  |
 
-The limits are the firmware's own: a table of them, a minimum and a maximum for each field in record order, is at `0x7EB80` in `DTUUSENG.BIN`, `0x2718` bytes after the start of the speaker tables (below), and at the same distance from them in the other five modules. The HLSyn fields' limits there are left out above: the unit does not use those fields, and the last of them were not checked.
+The limits are the firmware's own: a table of them, a minimum and a maximum for each field in record order, is at `0x7EB80` in `DTUUSENG.BIN`, `0x2718` bytes after the start of the speaker tables (below), and at the same distance from them in the other five modules. The table leaves out the limits of CHINK, OQ and the output gain, which were not checked; the unit uses none of the HLSyn fields.
 
 Measured on fresh emulated units, with each parameter set away from Paul's own and compared with a control after alignment:
 
-* **What changes the sound:** every Klatt parameter in the table, `la` too, although the firmware's list of names beside the others has no `la`. `bf` changes nothing, with classic intonation on or off, and neither do the HLSyn parameters (see "Klatt, not HLSyn").
-* **Out of range:** a value outside the limits is clamped to them. Some speakers' own values lie outside them, which only the speaker tables can give: Ursula's HR is 1, and the other modules' Betty has an F8 of 0.
-* **Unknown names:** a name `[:dv]` does not know, such as `lo` (the source's name for the field `g5` sets), makes it ignore the rest of the command, and the unit speaks for about 1.7 s before the text, the same whatever else the command held.
-* **Length:** one `[:dv]` with all 30 settable parameters, 196 characters long, takes every one of them.
-* **The gains:** `gv`, `gn` and `g1` to `g5`, each lowered by 20 dB, all lower the voiced sound by about 20 dB below 2 kHz and leave the frication above 4 kHz as it was. Each sets the level of the voiced sound, at its own point in the synthesizer.
+* Every Klatt parameter in the table changes the sound, `la` too, although the firmware's list of names beside the others has no `la`. `bf` changes nothing, with classic intonation on or off, and neither do the HLSyn parameters (see "Klatt, not HLSyn").
+* A value outside the limits is clamped to them. Some speakers' own values lie outside them, which only the speaker tables can give: Ursula's HR is 1, and the other modules' Betty has an F8 of 0.
+* A name `[:dv]` does not know, such as `lo` (the source's name for the field `g5` sets), makes it ignore the rest of the command, and the unit speaks for about 1.7 s before the text, the same whatever else the command held.
+* One `[:dv]` with all 30 settable parameters, 196 characters long, takes every one of them.
+* `gv`, `gn` and `g1` to `g5`, each lowered by 20 dB, all lower the voiced sound by about 20 dB below 2 kHz and leave the frication above 4 kHz as it was: each sets the level of the voiced sound, at its own point in the synthesizer.
 
 ### Speaker tables
 
 `DTUUSENG.BIN` holds two tables of nine records, one after the other, with the speakers in the order Paul, Betty, Harry, Frank, Kit, Ursula, Rita, Wendy, Dennis:
 
-* `0x7C468`–`0x7C713`: the voices for 8 kHz output (`paul_8` and so on in the source). The unit runs at 11,025 Hz.
-* `0x7C714`–`0x7C9BF`: the standard voices, which the unit uses.
+* `0x7C468` to `0x7C713`: the voices for 8 kHz output (`paul_8` and so on in the source). The unit runs at 11,025 Hz.
+* `0x7C714` to `0x7C9BF`: the standard voices, which the unit uses.
 
 Paul's standard record: SEX 1, SM 50, AS 100, AP 122, PR 100, BR 0, RI 25, NF 10, LA 0, HS 100, F4 3300, B4 260, F5 3650, B5 330, F7 3350, F8 3850, GF 55, GH 55, GV 60, GN 71, G1 71, G2 65, G3 65, G4 66, LO 70, FT 73, BF 18, LX 0, QU 40, HR 18, SR 25, AGO 400, AGVO 800, AGUO 2100, UNVOW 0, CHINK 50, OQ 0, gain 0.
 
@@ -247,9 +247,9 @@ The pitch values in the standard tables (AP and PR) are the ones the NVDA add-on
 ### SSI
 
 * Synthesis writes 16-bit samples into a 2M-entry ring at `0x09010284` (US module). The value `-32768` is a marker: the next ring entry is an index number to report to the host.
-* The SSI TX ISR pops samples and writes each one **twice** to `STX` (left and right of one I2S frame), while `SCSR` bit 0 (TFE) is set. When the ring is empty, it disables its own interrupt; idle output is silence.
+* The SSI TX ISR pops samples and writes each one twice to `STX` (left and right of one I2S frame), while `SCSR` bit 0 (TFE) is set. When the ring is empty, it disables its own interrupt; idle output is silence.
 * SSI setup: `SCSR = 0xBB00` (enable, TX, I2S, sys-clock out), `STCCR = 0x6101` (16-bit words, 2 words/frame, PM = 1), `SFCSR = 2` (TX watermark), `STCR |= 0x180` (TX FIFO + interrupt).
-* **Sample rate 11025 Hz.** The engine works in 71-sample frames (the 11 kHz DECtalk frame), and the clock tree agrees: PERCLK3 = 96 MHz / 34 = 2.8235 MHz = 256 × 11029 Hz.
+* The sample rate is 11025 Hz. The engine works in 71-sample frames (the 11 kHz DECtalk frame), and the clock tree agrees: PERCLK3 = 96 MHz / 34 = 2.8235 MHz = 256 × 11029 Hz.
 
 ### Codec: Philips UDA1341TS
 
@@ -263,8 +263,8 @@ Its L3 control port is bit-banged on GPIO port B:
 
 Bytes go LSB first, and the device address is `000101`. At boot the firmware sends:
 
-* **STATUS:** reset, then 256 fs system clock, I2S input, DC filter on; then ADC and DAC powered.
-* **DATA0:**
+* STATUS: reset, then 256 fs system clock, I2S input, DC filter on; then ADC and DAC powered.
+* DATA0:
   * Mode = max.
   * Bass boost = `1111`, treble = `00`.
   * Volume = 0 dB.
@@ -275,11 +275,11 @@ Mute lines on port B (active high) drive the amplifier and codec mutes: bit 26 i
 
 ## Measured output response
 
-Aksel Christoffersen recorded a real unit (firmware 2.13) speaking a known text (`dtusb.txt` → `DECtalk USB 2.13.wav`). `tools/compare.py` compares it with libdtusb's output for the same text. (None of the recordings named here are included with libdtusb.)
+Aksel Christoffersen recorded a real unit (firmware 2.13) speaking a known text (the text `dtusb.txt`, the recording `DECtalk USB 2.13.wav`). `tools/compare.py` compares it with libdtusb's output for the same text. (None of the recordings named here are included with libdtusb.)
 
-* **The speech itself matches the real unit.** Pitch, timing and length are the same. Coherence is 0.99–1.00 from 63 Hz to 1.25 kHz and above 0.96 up to 3.5 kHz, raw. In other words, the real unit produces the same samples and only the analog path differs.
-* **Sample clock:** the recording runs 404 ppm fast against 11025 Hz. The clock tree predicts 11029.4 Hz (+399 ppm).
-* **Output response relative to the DAC samples:**
+* The speech itself matches the real unit. Pitch, timing and length are the same. Coherence is 0.99 to 1.00 from 63 Hz to 1.25 kHz and above 0.96 up to 3.5 kHz, raw. So the real unit produces the same samples, and only its analog path differs.
+* Sample clock: the recording runs 404 ppm fast against 11025 Hz. The clock tree predicts 11029.4 Hz (+399 ppm).
+* Output response relative to the DAC samples:
 
   | Frequency | Response (relative to 1 kHz) |
   |---|---|
@@ -296,50 +296,48 @@ Aksel Christoffersen recorded a real unit (firmware 2.13) speaking a known text 
 
   This is a gentle low shelf, not the 6 dB/oct high-pass in the manual. There is no bass boost, despite the codec's tone-control setting.
 
-  The manual's 100 Hz high-pass was tested against the recording, over 63 Hz to 4 kHz:
+  The manual's 100 Hz high-pass was tested against the recording, over 63 Hz to 4 kHz, and only the measured filter fits:
 
   | Variant | rms error | Worst band |
   |---|---|---|
   | 100 Hz high-pass alone | 1.3 dB | 2.7 dB |
   | 100 Hz high-pass on top of the measured filter | 1.7 dB | 5.5 dB |
-  | Best single first-order high-pass (152 Hz) | 0.54 dB | — |
+  | Best single first-order high-pass (152 Hz) | 0.54 dB |  |
   | Measured filter | 0.17 dB | 0.4 dB |
-
-  The measured filter is the only one that fits.
 
 libdtusb's output filter models this response. It is a first-order low shelf of −9.9 dB at 110 Hz plus a +0.9 dB peak at 3.5 kHz (Q 0.79), and it matches the measurement within 0.2 dB rms. With the filter on, the recording and the emulator agree within ±0.4 dB from 63 Hz to 4 kHz, with coherence 1.00 up to 3 kHz.
 
-* **Turning it on:** the filter is off by default. Use the `DTUSB_ANALOG_FILTER` flag, `dtusb_set_output_filter()`, or `dtsay -a`. In `dtsay -i`, the line `/filter` toggles it.
-* **What it includes:** the recording was taken from the unit's 3.5 mm headphone jack. Recorder inputs usually roll off only below about 20 Hz, so the shelf at about 110 Hz is the unit's own headphone output.
-* **Second recording:** Access Solutions' own 2004 demo (`decdemo.mp3`) independently confirms the response. It has the nine voices introducing themselves; the text was transcribed by ear.
-  * It shows the same shape against the raw emulator output, within about 0.3 dB from 100 Hz to 5 kHz, including the lift around 3.5 kHz. It has 1–2 dB more cut at 63–80 Hz.
+* The filter is off by default. Turn it on with the `DTUSB_ANALOG_FILTER` flag, `dtusb_set_output_filter()`, or `dtsay -a`; in `dtsay -i`, the line `/filter` toggles it.
+* The recording was taken from the unit's 3.5 mm headphone jack. Recorder inputs usually roll off only below about 20 Hz, so the shelf at about 110 Hz is the unit's own headphone output.
+* Second recording: Access Solutions' own 2004 demo (`decdemo.mp3`) independently confirms the response. It has the nine voices introducing themselves; the text was transcribed by ear.
+  * It shows the same shape against the raw emulator output, within about 0.3 dB from 100 Hz to 5 kHz, including the lift around 3.5 kHz. It has 1 to 2 dB more cut at 63 to 80 Hz.
   * Its quiet parts have no digital silence and a constant DC offset.
   * Together these mark it as a line-out recording of a real unit, not a software render.
-  * Its speech is very close to firmware 2.13 but not sample-identical: 0.93 median block correlation, against 0.99 for Aksel's recording. Pause lengths and the last sentence's timing also differ slightly. Either the unit ran an earlier engine build, or the original text differed in ways that change intonation, such as punctuation.
-  * Because it is not sample-identical, its clock rate can't be measured.
-* **Firmware 2.10** (`DECtalk USB 2.10.wav`, also by Aksel Christoffersen, the same `dtusb.txt` text):
-  * It appears to be the same unit and recording setup as the 2.13 recording: same clock (+401 ppm), same polarity, same gain. Its relative clock against the 2.13 recording is +1 ppm.
+  * Its speech is very close to firmware 2.13 but not identical sample for sample: 0.93 median block correlation, against 0.99 for Aksel's recording. Pause lengths and the last sentence's timing also differ slightly. Either the unit ran an earlier engine build, or the original text differed in ways that change intonation, such as punctuation.
+  * Because it is not identical sample for sample, its clock rate can't be measured.
+* Firmware 2.10 (`DECtalk USB 2.10.wav`, also by Aksel Christoffersen, the same `dtusb.txt` text):
+  * It appears to be the same unit and recording setup as the 2.13 recording: same clock (+401 ppm), same polarity, same gain. Its clock relative to the 2.13 recording is +1 ppm.
   * It matches the emulator, which runs 2.13, at 0.990 median block correlation with the output filter on.
   * The speech is identical up to the sung chord. The notes themselves have the same pitches.
   * It differs only at the edges of `[:phone on]` singing. On 2.10 the first sung "l" starts near 120 Hz and rises to the note, where 2.13 starts near 195 Hz and falls. After the chord, "Bye" comes out about three semitones higher on 2.10 (157 Hz against 132 Hz). 2.13 appears to have changed how pitch carries across the switch into and out of singing mode.
-* **Polarity:** Aksel's recording is inverted relative to the DAC samples; the 2004 demo is not. This is most likely the recording equipment.
-* **Other loads:** the measurement is into a recorder's high-impedance input. With real headphones (about 75 Ω per the manual), an output coupling capacitor would cut somewhat more bass. Neither that nor the built-in speaker path has been measured. The manual's 100 Hz high-pass figure may describe the speaker amplifier.
+* Polarity: Aksel's recording is inverted relative to the DAC samples; the 2004 demo is not. This is most likely the recording equipment.
+* Other loads: the measurement is into a recorder's high-impedance input. With real headphones (about 75 Ω per the manual), an output coupling capacitor would cut somewhat more bass. Neither that nor the built-in speaker path has been measured. The manual's 100 Hz high-pass figure may describe the speaker amplifier.
 
 ## EZ-USB and the Windows drivers
 
 Worked out from the EZ-USB firmware (`DTUEE26.IIC`) and the three Access Solutions driver packages (none of which is included with libdtusb):
 
-* `DTUWIN`: driver kit v1.13, 2004, Windows 98–XP;
+* `DTUWIN`: driver kit v1.13, 2004, Windows 98 to XP;
 * `dtusb64`: 2012, 64-bit Vista, 7 and 8;
 * `dtusb32_windows8`: 2013, 32-bit Vista, 7 and 8.
 
 ### USB device
 
-* **IDs:** VID `0x0DD0`, PID `0x2001`, bcdDevice `0x0206`. These come from the device descriptor in `DTUEE26.IIC`; the EEPROM header itself carries Cypress's `0547:2131` for the first load.
-* **Power:** there is no separate power switch. The volume thumb wheel is also the on/off switch: turned down far enough, it clicks off, and turning it back up clicks it on. Plugging the USB cable in or out does not switch the unit on or off. ("Bus powered" below is what the descriptor reports to the host.)
-* **Descriptors:** USB 1.0, full speed, strings "Access Solutions" and "DECtalk USB", no serial number. One configuration (bus powered, remote wakeup, 400 mA) with one vendor-class interface and five **interrupt** endpoints of 64 bytes, polled every 1 ms: EP2, EP4 and EP6 OUT, then EP6 and EP4 IN. EP4 IN is never enabled (`IN07VAL` is `0x40`), so it never answers.
-* **Kernel driver:** `dtusb.sys`, a version of Cypress's EZ-USB sample driver, opened as `\\.\dtusb-0`. It numbers the pipes in endpoint order.
-* **Driver controls (IOCTLs):**
+* IDs: VID `0x0DD0`, PID `0x2001`, bcdDevice `0x0206`. These come from the device descriptor in `DTUEE26.IIC`; the EEPROM header itself carries Cypress's `0547:2131` for the first load.
+* Power: there is no separate power switch. The volume thumb wheel is also the on/off switch: turned down far enough, it clicks off, and turning it back up clicks it on. Plugging the USB cable in or out does not switch the unit on or off. ("Bus powered" below is what the descriptor reports to the host.)
+* Descriptors: USB 1.0, full speed, strings "Access Solutions" and "DECtalk USB", no serial number. One configuration (bus powered, remote wakeup, 400 mA) with one vendor-class interface and five interrupt endpoints of 64 bytes, polled every 1 ms: EP2, EP4 and EP6 OUT, then EP6 and EP4 IN. EP4 IN is never enabled (`IN07VAL` is `0x40`), so it never answers.
+* Kernel driver: `dtusb.sys`, a version of Cypress's EZ-USB sample driver, opened as `\\.\dtusb-0`. It numbers the pipes in endpoint order.
+* Driver controls (IOCTLs):
   * `0x222004` reads the device descriptor;
   * `0x222051` is a bulk write and `0x22204E` a bulk read, each with the pipe number in an 8-byte header;
   * `0x222070` reports 1 while the device is attached and running.
@@ -371,11 +369,11 @@ Any other byte ends the packet: the bytes after it are not looked at.
 
 The 8051 firmware is Cypress's EZ-USB "frameworks" code, built with Keil C51. Its endpoint interrupts are empty, so everything happens in `TD_Poll` (`0x1175`), called from the main loop. `TD_Poll` reads port B bit 4, the USB/serial mode switch: low runs the USB-mode routine at `0x0080`, high the serial-mode one at `0x085D` (or command mode, below, at `0x065C`).
 
-* **Reply buffer:** what the speech processor sends lands in a 512-byte ring at `0x141C`, which holds 511. While it is full, the 8051 sets port C bit 2 to hold the speech processor back. Reading it empty gives `0xFF`, which is why `0xFF` ends a pipe 3 answer.
-* **Sending to the speech processor** (`0x0FEE`): one byte at a time at 19200 baud, each once the speech processor's ready line (port C bit 3) is low, or after a timeout. Text on EP2 goes out this way, and the 8051 takes the next EP2 packet only when it has sent all of the last one, so the host can write no faster than the link.
-* **Each pass of `TD_Poll`** handles, in order: one EP4 packet (commands), one EP2 packet (text), and one EP6 request, which it takes only while an EP6 IN buffer is free. EP6 IN and OUT are double-buffered (`USBPAIR` is `0x24`). Each request arms exactly one IN packet. The 8051 does not look at a request's length, so a zero-length one is answered by whatever byte the buffer still holds (`dtusbapp` takes the last request's).
-* **Control requests** are the frameworks' standard ones. The frameworks switch on `bRequest` alone. Vendor requests stall, except the EZ-USB core's own `0xA0`. String descriptors are copied by the firmware, which limits them by the low byte of `wLength` only.
-* **Announcements:** when the switch moves from serial to USB while the unit runs, the 8051 sends "U S B mode." and Ctrl-K to the speech processor. At power-on in USB mode it sends nothing.
+* Reply buffer: what the speech processor sends lands in a 512-byte ring at `0x141C`, which holds 511. While it is full, the 8051 sets port C bit 2 to hold the speech processor back. Reading it empty gives `0xFF`, which is why `0xFF` ends a pipe 3 answer.
+* Sending to the speech processor (`0x0FEE`): one byte at a time at 19200 baud, each once the speech processor's ready line (port C bit 3) is low, or after a timeout. Text on EP2 goes out this way, and the 8051 takes the next EP2 packet only when it has sent all of the last one, so the host can write no faster than the link.
+* Each pass of `TD_Poll` handles, in order: one EP4 packet (commands), one EP2 packet (text), and one EP6 request, which it takes only while an EP6 IN buffer is free. EP6 IN and OUT are double-buffered (`USBPAIR` is `0x24`). Each request arms exactly one IN packet. The 8051 does not look at a request's length, so a zero-length one is answered by whatever byte the buffer still holds (`dtusbapp` takes the last request's).
+* Control requests are the frameworks' standard ones. The frameworks switch on `bRequest` alone. Vendor requests stall, except the EZ-USB core's own `0xA0`. String descriptors are copied by the firmware, which limits them by the low byte of `wLength` only.
+* Announcements: when the switch moves from serial to USB while the unit runs, the 8051 sends "U S B mode." and Ctrl-K to the speech processor. At power-on in USB mode it sends nothing.
 
 ### Serial mode
 
@@ -392,12 +390,12 @@ In serial mode the 8051 reads the RS-232 port (UART1, 9600 baud) and passes byte
 
 Replies go to the host one byte at a time while it has not sent XOFF. The 8051 never sends XOFF itself.
 
-**Command mode** (`0x065C`): each byte is a command, as on pipe 1: `4`–`9` and `0x16` as above, and two more:
+In command mode (`0x065C`), each byte is a command, as on pipe 1: `4` to `9` and `0x16` as above, and two more:
 
 * `0x0E`: pass bytes straight through to the speech processor, until it sends `f`. This is how a dictionary download can be made over the serial port, as its data may hold any byte.
 * `0x0F`: back to normal serial mode.
 
-**At power-on in serial mode**, the 8051 waits 0.5 s, sends "R S 232 mode." and Ctrl-K, then waits another 0.3 s. On the emulated unit, the speech firmware takes input about 0.1 s after it starts. So a real unit should say it, after "DECtalk U S B ready". No owner has confirmed this.
+At power-on in serial mode, the 8051 waits 0.5 s, sends "R S 232 mode." and Ctrl-K, then waits another 0.3 s. On the emulated unit, the speech firmware takes input about 0.1 s after it starts. So a real unit should say it, after "DECtalk U S B ready". No owner has confirmed this.
 
 ### dtusbd.dll / dtusbd64.dll
 
@@ -415,7 +413,7 @@ This is the interface that screen readers and the Access Solutions utility use. 
 | `USBDT_RawWriteByte(c)` | one byte as it is |
 | `USBDT_RawWriteByteImmediate(c)` | one EZ-USB command on pipe 1 |
 | `USBDT_ShutUp()` | EZ-USB command 6; clears received bytes |
-| `USBDT_SelectLanguage(n)` | Ctrl-C, then Ctrl-A `l` *n*, for *n* 0–5 |
+| `USBDT_SelectLanguage(n)` | Ctrl-C, then Ctrl-A `l` *n*, for *n* 0 to 5 |
 | `USBDT_PauseSpeech()` / `USBDT_ResumeSpeech()` | Ctrl-N / Ctrl-O |
 | `USBDT_ReadByte()` | next byte the unit sent, or −1 |
 | `USBDT_RegisterWindowIndexes(hwnd, msg)` | posts each received byte to the window as `msg`, with `wParam` = byte |
@@ -423,15 +421,15 @@ This is the interface that screen readers and the Access Solutions utility use. 
 | `USBDT_ForceIndexRead()` | poll now |
 | `USBDT_DisableReadByte()` | clears a flag nothing reads |
 
-* **Opening:** the DLL opens the device when it is loaded, so writes work without `USBDT_OpenSynth`. Received bytes, however, need the reader thread that `OpenSynth` starts.
-* **Reader:** it polls every 20 ms, 16 bytes at a time, into a 64 K ring. `USBDT_ReadByte` and the window both take from that ring. The bytes are the unit's raw replies (`\n\r[:index 5]`, the 6-byte version reply, the dictionary sum, and so on), so the program does its own parsing.
-* **Filtering in `USBDT_WriteByte`** (2011 and 64-bit versions):
+* Opening: the DLL opens the device when it is loaded, so writes work without `USBDT_OpenSynth`. Received bytes, however, need the reader thread that `OpenSynth` starts.
+* Reader: it polls every 20 ms, 16 bytes at a time, into a 64 K ring. `USBDT_ReadByte` and the window both take from that ring. The bytes are the unit's raw replies (`\n\r[:index 5]`, the 6-byte version reply, the dictionary sum, and so on), so the program does its own parsing.
+* Filtering in `USBDT_WriteByte` (2011 and 64-bit versions):
   * bytes above `0x7E` are dropped, so accented letters reach the unit only through `WriteString` or `RawWriteByte`;
   * a space, period or line feed that repeats the previous byte is dropped;
   * Ctrl-C also clears the received bytes and halts polling until the next write.
 
-  The 2004 version passes only printable ASCII and `0x01`–`0x03`, `0x0B`, `0x0D`, `0x0E`, `0x0F`, `0x18` and `0x19`. The 2011 32-bit version hands bytes to a writer thread; the others send them at once.
-* **`DTUSBDSS.DLL`** (2004 package only): an unfiltered `Tnk_WriteByte`/`WriteString`/`ReadByte`/`ShutUp`/`CheckDriverStatus` interface to the same device. Later packages dropped it.
+  The 2004 version passes only printable ASCII and `0x01` to `0x03`, `0x0B`, `0x0D`, `0x0E`, `0x0F`, `0x18` and `0x19`. The 2011 32-bit version hands bytes to a writer thread; the others send them at once.
+* `DTUSBDSS.DLL` (2004 package only): an unfiltered `Tnk_WriteByte`/`WriteString`/`ReadByte`/`ShutUp`/`CheckDriverStatus` interface to the same device. Later packages dropped it.
 
 #### A program written with the SDK
 
@@ -453,9 +451,9 @@ From a test of JAWS 2026 (64-bit) with the drop-in DLL and no DECtalk USB attach
 
 * JAWS has two DECtalk USB drivers: "DECtalk USB" (`jsdtusb`, 32-bit, for `dtusbd.dll`) and "DECTalk USB 64" (`jsdtu64`, 64-bit, for `dtusbd64.dll`). A 64-bit JAWS loads `dtusbd64.dll` into `jfw.exe` itself. ZoomText 2026's folder holds copies of the same two drivers, but ZoomText does not use these synthesizers for its own speech. Fusion, which runs JAWS underneath ZoomText, speaks through JAWS, so it gets JAWS's DECtalk USB support.
 * Both import 11 of the 19 functions: `OpenSynth`, `CloseSynth`, `CheckWdmStatus`, `ShutUp`, `WriteByte`, `WriteString`, `RawWriteByte`, `ReadByte`, `ReadyCheck`, `PauseSpeech` and `ResumeSpeech`. The test used all but the last three.
-* **Start-up:** `OpenSynth`, `CheckWdmStatus` and `ShutUp`; then Ctrl-A `@` (engine reset) and `[:MODE MATH OFF] [:SAY CLAUSE]`; then, through `RawWriteByte`, Ctrl-A `C` `05` and Ctrl-A `P` `10`. The firmware ignores those last two: the speech after them is identical, sample for sample, and nothing is sent back. The engine reset is silent, but the same text afterwards comes out about 1.6 dB louder.
-* **Speech:** everything else goes through `WriteByte`, one byte at a time. Each piece of speech starts with the rate and pitch, and the voice when it changes, and ends with Ctrl-K: `[:np][:ra 250][:dv ap 100]Exit [:I R 1] Alt plus F 4`, Ctrl-K. `[:I R 1]` (index reply) goes between words, so the unit sends `\n\r[:index 1]` as each word is spoken, and JAWS polls `ReadByte` for those replies.
-* **Stopping:** `ShutUp`, then the new text. In 80 seconds of use JAWS stopped speech 51 times.
+* Start-up: `OpenSynth`, `CheckWdmStatus` and `ShutUp`; then Ctrl-A `@` (engine reset) and `[:MODE MATH OFF] [:SAY CLAUSE]`; then, through `RawWriteByte`, Ctrl-A `C` `05` and Ctrl-A `P` `10`. The firmware ignores those last two: the speech after them is identical, sample for sample, and nothing is sent back. The engine reset is silent, but the same text afterwards comes out about 1.6 dB louder.
+* Speech: everything else goes through `WriteByte`, one byte at a time. Each piece of speech starts with the rate and pitch, and the voice when it changes, and ends with Ctrl-K: `[:np][:ra 250][:dv ap 100]Exit [:I R 1] Alt plus F 4`, Ctrl-K. `[:I R 1]` (index reply) goes between words, so the unit sends `\n\r[:index 1]` as each word is spoken, and JAWS polls `ReadByte` for those replies.
+* Stopping: `ShutUp`, then the new text. In 80 seconds of use JAWS stopped speech 51 times.
 * JAWS sent no byte above `0x7E`, so the `WriteByte` filter dropped nothing.
 * Its Voice Person list has ten entries: Paul, Betty, Harry, Frank, Dennis, Kit, Ursula, Rita, Wendy, and a tenth with no name, which sends `[:dv ap 50]` and no voice command. That is how JAWS's driver works, not something the unit does.
 
@@ -463,11 +461,11 @@ From a test of JAWS 2026 (64-bit) with the drop-in DLL and no DECtalk USB attach
 
 The utility is `dtuapp.exe` (2005, 32-bit) or `DTUAPP64.EXE` (2010).
 
-* **Version Info:**
+* Version Info:
   * `ShutUp`, then Ctrl-A Ctrl-B `?`; it waits 1 s and reads 6 bytes;
   * "Eprom Firmware" is `GetFirmwareVersion`;
   * in boot-monitor mode it sends Ctrl-A Ctrl-B `Q` instead and reads 2 bytes.
-* **Download User Dictionary.** The file is a `.DIC` of at most 64 KB. It starts with two 32-bit counts *n*, *m*, and its size must be 8 + 4*n* + *m*. The steps are:
+* Download User Dictionary: the file is a `.DIC` of at most 64 KB. It starts with two 32-bit counts *n*, *m*, and its size must be 8 + 4*n* + *m*. The steps are:
   1. Select the language (Ctrl-A `l` *n*), then wait 3 s.
   2. `ShutUp`, then Ctrl-A `u`, the size, and the data.
   3. Compare the 2-byte sum the unit returns.
@@ -475,7 +473,7 @@ The utility is `dtuapp.exe` (2005, 32-bit) or `DTUAPP64.EXE` (2010).
   5. Send EZ-USB command 7, so the unit restarts with the new dictionary.
 
   On a sum mismatch it sends command 7 without `p`, which abandons the download.
-* **Hidden "Send Text" keywords:**
+* Hidden "Send Text" keywords:
   * `{baud=57600}` and `{baud=19200}`: commands 4 and 5;
   * `{reset}`: command 7;
   * `{bootmonitor}`: Ctrl-A Ctrl-B `B`, then commands 7 and 4;
@@ -483,7 +481,7 @@ The utility is `dtuapp.exe` (2005, 32-bit) or `DTUAPP64.EXE` (2010).
   * `{regindexes}` / `{unregindexes}`;
   * `{read}`: Ctrl-A Ctrl-B `R` with an address, boot monitor only;
   * `{bootstrap}`: commands 4 and 7, then `a` to the i.MX1's built-in bootstrap loader, waiting for `:`. The message for this one mentions boot-mode jumpers.
-* **Boot monitor download:** the utility can also download a boot monitor (`bootinit.b`, `bootmon.b`, which are not in any package). This needs EZ-USB firmware `0x104` or later.
+* Boot monitor download: the utility can also download a boot monitor (`bootinit.b`, `bootmon.b`, which are not in any package). This needs EZ-USB firmware `0x104` or later.
 
 ### Drop-in replacement
 
@@ -506,13 +504,13 @@ As on the real unit, the switch can be moved while the unit runs. Moved to USB, 
 
 ## What is approximate
 
-* **Timing:** 1 instruction = 1 cycle at 100 MHz. The real core runs at 150 MHz but needs more than one cycle per instruction, so this is about the same speed. The firmware's audio ring is far larger than any utterance, so timing affects latency only, not the samples. Busy-wait loops with unchanged state are skipped (idle detection), and this leaves the output bit-identical.
-* **SSI TFE semantics:** modelled as "at least TFWM free slots". This only changes how often the ISR runs, not the sample stream.
-* **GPT timers, WDT, CRM, SDRAMC, EIM:** stored-value stubs. GPT counting is modelled (PERCLK1 96 MHz), but the firmware does not depend on it.
-* **EZ-USB:** not emulated. Host bytes go straight into UART1 at 19200 baud. The drop-in DLL and the bridges do what the 8051's firmware does, as read from its code, with these differences:
+* Timing: 1 instruction = 1 cycle at 100 MHz. The real core runs at 150 MHz but needs more than one cycle per instruction, so this is about the same speed. The firmware's audio ring is far larger than any utterance, so timing affects latency only, not the samples. Busy-wait loops with unchanged state are skipped (idle detection), and the output stays the same, bit for bit.
+* SSI TFE semantics: modelled as "at least TFWM free slots". This only changes how often the ISR runs, not the sample stream.
+* GPT timers, WDT, CRM, SDRAMC, EIM: stored-value stubs. GPT counting is modelled (PERCLK1 96 MHz), but the firmware does not depend on it.
+* EZ-USB: not emulated. Host bytes go straight into UART1 at 19200 baud. The drop-in DLL and the bridges do what the 8051's firmware does, as read from its code, with these differences:
   * the link-speed commands are ignored;
   * a stop sends two Ctrl-Cs (`dtusb_stop()`) where the 8051 sends one;
   * the 8051's timeouts are not modelled;
   * `dtusbapp` takes the next EP2 packet while fewer than 44 bytes are waiting for the link (what it sends in 23 ms), not only once all of them have gone. The emulated link's progress is only known after each 23 ms buffer of sound, so waiting for every byte would hold a program that sends one byte per packet, as the 64-bit DLL does, to one byte per 23 ms: over a second for a screen reader's phrase. Text still goes no faster than 19200 baud.
-* **Sample rate:** libdtusb outputs 11025 Hz, while the hardware plays at 11029.4 Hz. The difference is 0.04%, far below what anyone can hear.
-* **Analog output:** reproduced by the measured filter above, from one recording.
+* Sample rate: libdtusb outputs 11025 Hz, while the hardware plays at 11029.4 Hz. The difference is 0.04%, far below what anyone can hear.
+* Analog output: reproduced by the measured filter above, from one recording.

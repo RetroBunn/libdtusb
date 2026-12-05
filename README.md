@@ -1,6 +1,6 @@
 # libdtusb
 
-An emulator for the **DECtalk USB** external speech synthesizer from Access Solutions. It runs the unit's original speech-module firmware on an emulated Freescale i.MX1 (ARM920T) and outputs the audio the hardware would send to its speaker: 16-bit mono at 11025 Hz.
+An emulator for the DECtalk USB external speech synthesizer from Access Solutions. It runs the unit's original speech-module firmware on an emulated Freescale i.MX1 (ARM920T) and outputs the audio the hardware would send to its speaker: 16-bit mono at 11025 Hz.
 
 Because the real firmware does the synthesis, this is the DECtalk USB voice itself, not a re-implementation of DECtalk.
 
@@ -30,15 +30,15 @@ Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbap
   * codec volume and mute;
   * version queries;
   * user dictionary upload, which programs the emulated flash.
-* **Drop-in Windows driver DLLs.** Programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". **JAWS works with them**: its own DECtalk USB support speaks through the emulated unit. Fusion speaks through JAWS, so it works too; ZoomText on its own does not use these synthesizers. NVDA 2019.2.1 also works, with the DECtalk USB add-on of its day, which the DECtalk Archive keeps (see "A program written with the SDK" in [docs/HARDWARE.md](docs/HARDWARE.md)).
-* Speed: about 15–40× real time on a modern PC (about 12× in a 32-bit build).
-* Output is deterministic: the same input gives the same samples.
+* Drop-in Windows driver DLLs: programs written for the real unit's `dtusbd.dll` (32-bit) or `dtusbd64.dll` (64-bit) can use the emulated unit instead; see "Using it in place of the real unit". JAWS works with them: its own DECtalk USB support speaks through the emulated unit. Fusion speaks through JAWS, so it works too; ZoomText on its own does not use these synthesizers. NVDA 2019.2.1 also works, with the DECtalk USB add-on of its day, which the DECtalk Archive keeps (see "A program written with the SDK" in [docs/HARDWARE.md](docs/HARDWARE.md)).
+* Speed: about 15 to 40× real time on a modern PC, in 64-bit builds and in 32-bit builds made with GCC or Clang. A 32-bit Visual Studio build is about a quarter slower.
+* A freshly started unit is deterministic: the same input gives the same samples. A unit that has been running for a while does not repeat itself exactly.
 * Verification so far:
-  * The CPU core is differential-tested against Unicorn on random ARMv4T instructions (`tests/difftest.py`).
+  * The CPU core is checked against Unicorn by differential testing on random ARMv4T instructions (`tests/difftest.py`).
   * An API regression test (`tests/apitest.c`, 35 checks) covers the extended commands. Its checks include speech after a language switch matching a freshly started unit of that language sample for sample.
   * A driver test (`tests/drivertest.c`, 21 checks) drives the drop-in DLL the way the Access Solutions utility does.
   * Spot checks with a speech recognizer, and pitch checks per voice.
-  * **A recording of a real unit.** Aksel Christoffersen recorded firmware 2.13 speaking a known text. The emulator speaks it with the same timing and pitch, and with waveform coherence 0.99–1.00 below 1.25 kHz (above 0.96 up to 3.5 kHz). The real unit's analog output was measured from the same recording and can be reproduced with the output filter (`dtsay -a`). His recording of firmware 2.10 differs from 2.13 only in the pitch going into and out of sung notes. See [docs/HARDWARE.md](docs/HARDWARE.md).
+  * A recording of a real unit: Aksel Christoffersen recorded firmware 2.13 speaking a known text. The emulator speaks it with the same timing and pitch, and with waveform coherence 0.99 to 1.00 below 1.25 kHz (above 0.96 up to 3.5 kHz). The real unit's analog output was measured from the same recording and can be reproduced with the output filter (`dtsay -a`). His recording of firmware 2.10 differs from 2.13 only in the pitch going into and out of sung notes. See [docs/HARDWARE.md](docs/HARDWARE.md).
 * Not emulated:
   * the EZ-USB chip, although the drop-in DLL handles its commands;
   * the bootloader / boot monitor (not in the update package).
@@ -59,7 +59,7 @@ PATH=/mingw32/bin:$PATH cmake -S . -B build32 -G Ninja -DCMAKE_C_COMPILER=/mingw
 PATH=/mingw32/bin:$PATH cmake --build build32
 ```
 
-Its DLLs need only DLLs that come with Windows, Windows 7 included. Measured, it runs the emulator a third faster than Visual Studio's own compiler, as fast as the 64-bit MinGW build, with the same sound, sample for sample. That matters on the older PCs that run 32-bit NVDA. clang-cl, from Visual Studio's "C++ Clang Compiler for Windows" component, is as fast: in Visual Studio's x86 Native Tools Command Prompt, `cmake -S . -B build32 -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-m32`. Visual Studio's own compiler works too: `cmake -S . -B build32 -A Win32`, then `cmake --build build32 --config Release`.
+Its DLLs need only DLLs that come with Windows, Windows 7 included. Measured, it runs the emulator a third faster than Visual Studio's own compiler, as fast as the 64-bit MinGW build, with the same sound, sample for sample, which helps on the older PCs that run 32-bit NVDA. clang-cl, from Visual Studio's "C++ Clang Compiler for Windows" component, is as fast: in Visual Studio's x86 Native Tools Command Prompt, `cmake -S . -B build32 -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_C_FLAGS=-m32`. Visual Studio's own compiler works too: `cmake -S . -B build32 -A Win32`, then `cmake --build build32 --config Release`.
 
 MSVC builds link the C runtime statically, so the DLLs and programs need no Visual C++ redistributable.
 
@@ -131,8 +131,8 @@ Access Solutions' Windows driver came with a DLL that programs call to talk to t
 
 There are two ways to install them.
 
-* **For one program:** put the DLL next to the program's `.exe`, together with the speech modules (`DTU*.BIN`) and, optionally, a `dtusb.ini`.
-* **For every program, including screen readers** (needs administrator rights):
+* For one program: put the DLL next to the program's `.exe`, together with the speech modules (`DTU*.BIN`) and, optionally, a `dtusb.ini`.
+* For every program, including screen readers (needs administrator rights):
   1. Copy the DLLs into the Windows system folders:
 
      | DLL | 64-bit Windows | 32-bit Windows |
@@ -144,7 +144,7 @@ There are two ways to install them.
 
   2. Put the speech modules and, optionally, `dtusb.ini` in `C:\ProgramData\libdtusb`. Programs that run at the Windows sign-in screen find them there too.
 
-  JAWS supports the DECtalk USB natively, and works with these DLLs: once they are installed, select the DECtalk USB in JAWS's Synthesizer and Braille Manager. Install both DLLs.
+  For JAWS, install both DLLs, then select the DECtalk USB in JAWS's Synthesizer and Braille Manager.
 
 The DLL looks for `dtusb.ini` next to itself first, then in `C:\ProgramData\libdtusb`. Every setting is optional:
 
@@ -169,7 +169,7 @@ The DLL plays the unit's sound itself. As speech starts, the firmware is busy an
 
 Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver package, or `DTUAPP64.EXE` from the 64-bit one) works with the replacement DLL. Its features include sending text, version info, index display and user dictionary download.
 
-**JAWS works with the drop-in DLLs.** It was tried with JAWS 2026 and no DECtalk USB attached, with the DLLs installed in the system folders as above. So JAWS's DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. No other screen reader has been tried yet. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
+JAWS 2026 was tried with no DECtalk USB attached and the DLLs installed in the system folders as above: its DECtalk USB support talks to the unit through `dtusbd*.dll`, as the Access Solutions utility does. With `log=` set, the log file shows which program loaded the DLL and every call it makes.
 
 ## The emulated unit: dtusbapp
 
@@ -177,12 +177,12 @@ Access Solutions' own utility (`dtuapp.exe` from their 2013 32-bit driver packag
 
 | Menu | Item | What it does |
 |---|---|---|
-| Firmware | Load Languages... | Choose speech module files (`DTU*.BIN`) to load into the unit, as its firmware updater does. It switches off and on again with them. |
-| Firmware | Reset | Switch the unit off and on again, as with its volume wheel. |
-| Firmware | Exit | Switch the unit off and close the program. |
-| Settings | Emulate the unit's DAC | Shape the sound as a real unit's DAC and analog output shape it, as measured. |
-| Settings | Serial/USB switch | Serial or USB: the unit's slide switch. |
-| Settings | Serial port | Off, or the port to answer on in serial mode. |
+| Firmware | Load Languages... | Choose speech module files (`DTU*.BIN`) to load into the unit, as its firmware updater does; it switches off and on again with them |
+| Firmware | Reset | Switch the unit off and on again, as with its volume wheel |
+| Firmware | Exit | Switch the unit off and close the program |
+| Settings | Emulate the unit's DAC | Shape the sound as a real unit's DAC and analog output shape it, as measured |
+| Settings | Serial/USB switch | Serial or USB: the unit's slide switch |
+| Settings | Serial port | Off, or the port to answer on in serial mode |
 
 * The unit is switched on while the program runs, and says "DECtalk U S B ready". On the real unit, power is switched with the volume wheel, not by plugging it in, so here too plugging it in and out does not switch it on or off: it keeps running, finishes what it was saying, and keeps its replies.
 * The switch can be moved while the unit runs, as on the real unit. Moved to USB, the unit says "U S B mode.", as the real unit's USB chip announces it.
@@ -202,7 +202,7 @@ Setting up, once (each step needs an administrator):
 2. If libdtusb's drop-in DLLs are installed, delete them from `System32` and `SysWOW64` first. Otherwise programs keep loading them, and never reach the device.
 3. Install Access Solutions' driver package (`dtusb64` for 64-bit Windows) as its own instructions (`README64.TXT`) say: with the unit switched on and plugged in. So start `dtusbapp` with the switch at USB. Windows lists the unit in Device Manager under "Other devices" as "DECtalk USB". Open it, choose Update driver, then "Browse my computer for drivers", and give the package's folder. The unit then moves to "Sound, video and game controllers", and the driver's DLLs are copied into place.
 
-usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA). While it is running, even in the background, it plugs the unit back in by itself straight after it is unplugged, so exit it before moving the switch to Serial. `attach.cmd` and `detach.cmd`, in the project folder, plug the unit in and out by hand, with `usbip.exe`, if ever needed.
+usbip-win2 also has a window, USBip (`wusbip.exe`). Its device list could not be read from the keyboard with a screen reader (tried with NVDA). While it is running, even in the background, it plugs the unit back in by itself straight after it is unplugged, so exit it before moving the switch to Serial.
 
 On USB the unit behaves as the real unit's EZ-USB chip does, as read from that chip's firmware: the same descriptors and pipes, text taken no faster than the unit's 19200-baud link, and replies held until their audio has been heard. See docs/HARDWARE.md, "USB mode".
 
@@ -242,7 +242,11 @@ The other options are those of the two console programs it replaces, `dtcom` and
 
 ## NVDA add-on
 
-`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2019.3 and later. NVDA 2026.1 and later are 64-bit, and earlier versions are 32-bit, so the package holds `dtusb.dll` twice, built for each, and loads the one that matches NVDA. Where NVDA has changed what the add-on uses, `synthDrivers/_dtusbemu/compat.py` uses the newer way where NVDA has it and the older one otherwise. Before NVDA 2025.1, the add-on's questions are standard Windows message boxes with Yes and No. Like the other parts of libdtusb that play the unit's sound, it asks Windows to run that at full speed, as NVDA works in the background, and Windows 11 may otherwise run it in "efficiency mode" on a hybrid processor's slow cores.
+`nvda/` is an NVDA add-on that adds the synthesizer **DECtalk USB (emulated)**. It runs `dtusb.dll` inside NVDA, so it needs no system DLLs and no administrator rights, and works in portable copies of NVDA. It supports NVDA 2019.3 and later.
+
+NVDA 2026.1 and later are 64-bit, and earlier versions are 32-bit, so the package holds `dtusb.dll` twice, built for each, and loads the one that matches NVDA. Where NVDA has changed what the add-on uses, `synthDrivers/_dtusbemu/compat.py` uses the newer way where NVDA has it and the older one otherwise; before NVDA 2025.1, for example, the add-on's questions are standard Windows message boxes with Yes and No.
+
+Like the other parts of libdtusb that play the unit's sound, it asks Windows to run that at full speed, as NVDA works in the background, and Windows 11 may otherwise run it in "efficiency mode" on a hybrid processor's slow cores.
 
 ```sh
 cmake --build build                      # the 64-bit dtusb.dll (MinGW)
@@ -254,25 +258,27 @@ The firmware is not part of the add-on. While none is installed, NVDA says that 
 
 * **Language:** one entry per installed module. It is NVDA's own Language box, translated as NVDA is.
 * **Voice:** the DECtalk speaker, by the name DEC gave it (Perfect Paul, Beautiful Betty, Huge Harry, and so on), then your custom voices.
-* **Rate:** 75–600 words per minute.
-* **Pitch, inflection:** the whole of what the unit allows: an average pitch of 50–350 Hz, and a pitch range of 0–250%. Choosing a voice sets them to that speaker's own, such as 24 and 40 for Paul's 122 Hz and 100%. While they are there, each language speaks with its own version of the speaker.
+* **Rate:** 75 to 600 words per minute.
+* **Pitch, inflection:** the whole of what the unit allows: an average pitch of 50 to 350 Hz, and a pitch range of 0 to 250%. Choosing a voice sets them to that speaker's own, such as 24 and 40 for Paul's 122 Hz and 100%. While they are there, each language speaks with its own version of the speaker.
 * **Volume:** uses the unit's own volume control.
 * **Emulate the unit's DAC:** shapes the sound as a real unit's DAC and analog output shape it, as measured; off gives the exact samples the unit sends to its DAC.
 * **Enable classic voices:** on at first, as on a real unit: DECtalk's classic intonation and phrasing (`[:mode reading on]`). Off uses the engine's newer rules (`[:mode reading off]`), with stronger pitch accents and phrase breaks from its sentence parser. The voices are the same either way; see "Reading mode" in [docs/HARDWARE.md](docs/HARDWARE.md).
-* **Accept embedded DECtalk commands in text:** off at first. On, `[:commands]` and `[phonemes]` in what NVDA reads take effect, as with the SAPI voices; control characters never do, and the settings are sent again before the next speech. NVDA's symbol processing comes first, though: at its default punctuation level it removes `[`, `]`, `_` and the stress marks before any synthesizer sees them, and turns `<` and `>` into words. So in NVDA's Punctuation/symbol pronunciation dialog, set "Send actual symbol to synthesizer" to "Always" for each symbol your commands and phonemes use. NVDA then sends some of them straight after their names (`<` as "less<"); inside brackets the add-on takes those names out, so `[aa<1000,15>]` reaches the unit as typed.
+* **Accept embedded DECtalk commands in text:** off at first. On, `[:commands]` and `[phonemes]` in what NVDA reads take effect, as with the SAPI voices; control characters never do, and the settings are sent again before the next speech.
+
+Embedded commands also need a setting in NVDA, because NVDA's symbol processing comes before any synthesizer: at its default punctuation level it removes `[`, `]`, `_` and the stress marks, and turns `<` and `>` into words. So in NVDA's Punctuation/symbol pronunciation dialog, set "Send actual symbol to synthesizer" to "Always" for each symbol your commands and phonemes use. NVDA then sends some of them straight after their names (`<` as "less<"); inside brackets the add-on takes those names out, so `[aa<1000,15>]` reaches the unit as typed.
 
 Custom voices are made in the voice manager: NVDA menu, Tools, **DECtalk USB voice manager**. A custom voice is one of the speakers with some of its voice parameters changed, as `[:dv]` changes them, and works like the speakers in NVDA, Pitch and Inflection included.
 
-* **The editor:** a name, the speaker the voice is based on, and a spin box for each of the 30 parameters that change the sound on the unit, within the limits its firmware sets. The speakers' own values are read from the installed speech module. **Test** speaks a sample in the values entered so far, before they are saved.
-* **What is kept:** only what you change. What you leave as it is stays the speaker's own in each language, as US English has its own versions of the speakers and the other languages share theirs.
-* **Where:** in `dtusbemu-voices.json` in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.
-* **Sharing:** a voice can be exported to a `.dtv` file and imported from one, in the form the DECtalk for NVDA add-on describes for its voices.
-* **Left out:** `bf` and the HLSyn parameters, which change nothing on the unit, and `lo`, which it does not know (its `[:dv]` name is `g5`). See "Voice parameters" in [docs/HARDWARE.md](docs/HARDWARE.md).
+* The editor has a name, the speaker the voice is based on, and a spin box for each of the 30 parameters that change the sound on the unit, within the limits its firmware sets. It reads the speakers' own values from the installed speech module, and **Test** speaks a sample in the values entered so far, before they are saved.
+* A voice keeps only what you change. What you leave as it is stays the speaker's own in each language: US English has its own versions of the speakers, and the other languages share theirs.
+* Custom voices are kept in `dtusbemu-voices.json` in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.
+* A voice can be exported to a `.dtv` file and imported from one, in the form the DECtalk for NVDA add-on describes for its voices.
+* The editor leaves out `bf` and the HLSyn parameters, which change nothing on the unit, and `lo`, which the unit does not know (its `[:dv]` name is `g5`). See "Voice parameters" in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 On a slow PC, the emulator can fall behind real time as speech starts, when the firmware is busiest, and the sound then breaks up. The add-on does two things about that, as the SAPI voices do:
 
-* **Long text goes to the unit a clause at a time,** one clause ahead of the one being spoken, rather than whole, cut after a comma, semicolon, colon, full stop, question mark or exclamation mark. The firmware then analyses each clause while the one before it is spoken, instead of the whole text as speech starts. The sound is the same, sample for sample.
-* **Each utterance starts playing once 120 ms of it is made,** most of that the unit's own leading silence. If playback still falls behind, it holds back more from then on, up to half a second, and NVDA's log says so.
+* Long text goes to the unit a clause at a time, cut after a comma, semicolon, colon, full stop, question mark or exclamation mark, with one clause ahead of the one being spoken. Given the whole text, the firmware analyses all of it as speech starts; given a clause at a time, it analyses each clause while the one before it is spoken. The sound is the same, sample for sample.
+* Each utterance starts playing once 120 ms of it is made, most of that the unit's own leading silence. If playback still falls behind, it holds back more from then on, up to half a second, and NVDA's log says so.
 
 Measured with the 32-bit DLL as Visual Studio built it, and replayed as on a PC three times slower, a paragraph of three long sentences broke up 22 times when given whole and played as it was made. Given a clause at a time and held back 120 ms, it did not break up at all, even replayed as on a PC six times slower.
 
@@ -280,7 +286,7 @@ It also supports index marks, spelling, pauses, and NVDA's automatic language sw
 
 `nvda/tests/test_addon.py` runs the driver outside NVDA, against stand-ins for the NVDA modules it uses (needs numpy). It uses the real emulator and firmware, and writes what was played to a WAV file.
 
-Status: works in NVDA 2026.3.
+Status: works in NVDA 2026.3, and in NVDA 2023.3 on Windows 7.
 
 ## SAPI 5 voices
 
