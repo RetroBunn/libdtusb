@@ -954,6 +954,25 @@ def main():
 		ok and abs(speechSeconds(audio) - reference) < 0.15 * reference,
 		f"{speechSeconds(audio):.2f} s against {reference:.2f} s",
 	)
+	# What NVDA sends for [aa<1000,15>] with < and > set to be sent always, at
+	# its default punctuation level: their names, then the symbols.
+	sent.clear()
+	ok, audio, _ = say(["[aa less<1000,15 greater>]", IndexCommand(86)])
+	data = b"".join(sent)
+	check(
+		"inside brackets, NVDA's spoken names of symbols are taken out: the unit gets [aa<1000,15>] and sings a second of it, "
+		"rather than saying \"command error in phoneme\" (1.85 s)",
+		ok and b"[aa<1000,15>]" in data and 0.85 < speechSeconds(audio) < 1.3,
+		f"{speechSeconds(audio):.2f} s; {data[-70:]!r}",
+	)
+	sent.clear()
+	ok, audio, _ = say(["Is a less< b? [aa right bracket]", IndexCommand(87)])
+	data = b"".join(sent)
+	check(
+		"outside brackets the names stay; inside, a bracket's own name goes too",
+		ok and b"Is a less< b? " in data and b"[aa]" in data,
+		repr(data[-70:]),
+	)
 	synth.embeddedCommands = False
 	del synth._unit.write
 

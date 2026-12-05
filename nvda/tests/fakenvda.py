@@ -335,6 +335,48 @@ class PhonemeCommand(_Command):
 		self.text = text
 
 
+class _Symbol:
+	def __init__(self, replacement):
+		self.replacement = replacement
+
+
+class _SymbolProcessor:
+	"""characterProcessing.SpeechSymbolProcessor: its computedSymbols."""
+
+	def __init__(self, names):
+		self.computedSymbols = {identifier: _Symbol(name) for identifier, name in names.items()}
+
+
+class _LocaleSymbols:
+	"""characterProcessing._localeSpeechSymbolProcessors, a LocaleDataMap: one
+	table per language, made once, the country dropped when there is none
+	for it, and LookupError when there is none at all. The names are NVDA's
+	English ones."""
+
+	TABLES = {
+		"en": {
+			"<": "less",
+			">": "greater",
+			"[": "left bracket",
+			"]": "right bracket",
+			",": "comma",
+			"_": "line",
+			"decimal point": "",
+		},
+	}
+
+	def __init__(self):
+		self.made = {}
+
+	def fetchLocaleData(self, locale, fallback=True):
+		for candidate in (locale, locale.split("_")[0]):
+			if candidate in self.TABLES:
+				if candidate not in self.made:
+					self.made[candidate] = _SymbolProcessor(self.TABLES[candidate])
+				return self.made[candidate]
+		raise LookupError(locale)
+
+
 def _normalizeLanguage(lang):
 	"""What languageHandler.normalizeLanguage returns: "fr-fr" -> "fr_FR",
 	"de" -> "de", private-use tags such as "x-western" -> None."""
@@ -358,6 +400,7 @@ def install(configPath, synthDriversPath, language="en"):
 	_module("config", conf={"audio": {"outputDevice": "device ID"}, "speech": {"outputDevice": "device name"}})
 	_module("buildVersion", version_year=2026, version_major=3)
 	_module("languageHandler", getLanguage=lambda: language, normalizeLanguage=_normalizeLanguage)
+	_module("characterProcessing", _localeSpeechSymbolProcessors=_LocaleSymbols())
 	_module("nvwave", WavePlayer=WavePlayer)
 	_module("core", postNvdaStartup=Action())
 	_module(

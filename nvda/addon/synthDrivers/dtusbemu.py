@@ -22,6 +22,7 @@ import array
 import collections
 import math
 import os
+import re
 import threading
 import time
 import unicodedata
@@ -263,6 +264,27 @@ def _attenuation(volume: int) -> int:
 def _isSilent(pcm: bytes) -> bool:
 	samples = array.array("h", pcm)
 	return not samples or (max(samples) <= SILENCE and min(samples) >= -SILENCE)
+
+
+#: A [:command] or [phonemes]: brackets with no brackets inside.
+_BRACKETED = re.compile(r"\[[^\[\]]*\]")
+
+
+def _symbolNamesPattern(processors):
+	"""A pattern for the names NVDA speaks for symbols when it also sends the
+	symbol itself: " less" before "<", and so on, from processors, NVDA's
+	symbol tables (characterProcessing.SpeechSymbolProcessor), user
+	symbols included. None if they have no names."""
+	names = set()
+	for processor in processors:
+		for identifier, symbol in processor.computedSymbols.items():
+			replacement = getattr(symbol, "replacement", None)
+			if len(identifier) == 1 and replacement and replacement.strip():
+				names.add(re.escape(" " + replacement) + "(?=" + re.escape(identifier) + ")")
+	if not names:
+		return None
+	# The longest first, so that a name is never cut short by another.
+	return re.compile("|".join(sorted(names, key=len, reverse=True)))
 
 
 _CLAUSE_ENDS = frozenset(b",;:.?!")
@@ -724,6 +746,9 @@ class SynthDriver(SynthDriver):
 		#: Spelling or prosody changed inside an utterance since the last cancel.
 		self._inlineChanges = False
 		self._paceCounter = 0
+		#: NVDA's symbol tables and the pattern made from them (see _unspeakSymbols).
+		self._symbolTables: list = []
+		self._symbolNames = None
 		events = []
 		# Starting the unit runs it, on NVDA's own thread: at full speed for
 		# that, and the choice back to Windows afterwards.
@@ -828,6 +853,8 @@ class SynthDriver(SynthDriver):
 
 		for item in speechSequence:
 			if isinstance(item, str):
+				if commands:
+					item = self._unspeakSymbols(item)
 				text = _encodeText(item, commands)
 				if text.strip():
 					useModule()
@@ -876,6 +903,44 @@ class SynthDriver(SynthDriver):
 			# for good: the settings go out again before the next speech.
 			self._needSettings = True
 		self._worker.enqueue(items, indexes)
+
+	def _unspeakSymbols(self, text: str) -> str:
+		"""text with NVDA's spoken names of symbols taken out of [:commands]
+		and [phonemes]. NVDA's symbol processing comes before any synthesizer:
+		at the punctuation level the user has, it speaks some symbols by name,
+		and if the user sets a symbol to be sent to the synthesizer always, it
+		sends the symbol too, straight after its name. At NVDA's default level,
+		[aa<1000,15>] arrives as "[aa less<1000,15 greater>]", and the unit
+		says "command error in phoneme". Inside brackets, such a name never
+		belongs. The names are those of NVDA's language and the languages of
+		the installed modules, which NVDA may have used."""
+		if "[" not in text:
+			return text
+		try:
+			import characterProcessing
+
+			processors = []
+			locales = {languageHandler.getLanguage()} | {MODULES[slot].language for slot in self._installed}
+			for locale in sorted(locales):
+				try:
+					processor = characterProcessing._localeSpeechSymbolProcessors.fetchLocaleData(locale)
+				except LookupError:
+					continue
+				if all(processor is not p for p in processors):
+					processors.append(processor)
+			# NVDA makes new tables when the user changes the symbols.
+			if len(processors) != len(self._symbolTables) or any(
+				p is not q for p, q in zip(processors, self._symbolTables)
+			):
+				self._symbolTables = processors
+				self._symbolNames = _symbolNamesPattern(processors)
+		except Exception:
+			log.debugWarning("dtusbemu: cannot read NVDA's symbol names", exc_info=True)
+			return text
+		pattern = self._symbolNames
+		if pattern is None:
+			return text
+		return _BRACKETED.sub(lambda m: pattern.sub("", m.group()), text)
 
 	def _speechItems(self, data: bytes) -> list:
 		"""data, which ends with Ctrl-K, as items for the audio thread: a
