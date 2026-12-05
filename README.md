@@ -45,7 +45,17 @@ Only the firmware is needed to use libdtusb. The drivers are needed for `dtusbap
 
 ## Building
 
-Needs a C99 compiler and CMake (MinGW-w64 GCC, MSVC, or GCC/Clang on Linux).
+On Windows, the `build*.bat` files in the project folder build everything, or one part, after installing what is missing. Each one first lists what it will install and asks.
+
+* `build.bat`: all of the below.
+* `build-libdtusb.bat`: the library and its programs (`dtsay`, `dtusbapp`, the tests), 64-bit, in `build`.
+* `build-dropin.bat`: the drop-in DLLs, `build\mingw32\dtusbd.dll` (32-bit) and `build\dtusbd64.dll` (64-bit).
+* `build-nvda.bat`: the NVDA add-on, `build\dtusbemu-<version>.nvda-addon`.
+* `build-sapi.bat`: the SAPI voices' installer, `build\dtusb-sapi-<version>-setup.exe`.
+
+They install with winget and MSYS2's pacman. Every part but the SAPI voices needs MSYS2, in `C:\msys64`, with its 64-bit and 32-bit GCC, CMake, Ninja and Python. Before adding packages to it, they update MSYS2, which supports only full upgrades. The SAPI voices need Inno Setup, and Visual Studio's C++ Build Tools with the v143 toolset: Visual Studio 2022's compiler, the last that supports Windows 7. A Visual Studio 2026 without v143 gets it added; with no Visual Studio, Visual Studio 2022's Build Tools are installed, a download of several GB. Add `-Yes` to install without being asked. If the speech modules are in `dtufirm_v213` in the project folder, or in `$DTUSB_FIRMWARE`, `ctest` in each build folder runs the tests with them. `tools\build.ps1` does the work.
+
+To build by hand, you need a C99 compiler and CMake (MinGW-w64 GCC, MSVC, or GCC/Clang on Linux).
 
 ```sh
 cmake -S . -B build -G Ninja

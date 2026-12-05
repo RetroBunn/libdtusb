@@ -24,7 +24,7 @@ The speech modules are read from `C:\ProgramData\libdtusb`, which the drop-in DL
 
 ## Settings
 
-Settings are flat TOML files, read before every utterance, so a change is heard on the next one: `%APPDATA%\libdtusb\sapi.toml` for each user, then `%ProgramData%\libdtusb\settings\sapi.toml` for the whole machine, which is what the Windows sign-in screen uses. Every account may write the machine's file, so that the settings its owner chose last are the ones the sign-in screen speaks with. The folder above it, which holds the speech modules, is writable by administrators only, because programs running as SYSTEM read it.
+Settings are flat TOML files, read before every utterance, so a change is heard on the next one: `%APPDATA%\libdtusb\sapi.toml` for each user, then `%ProgramData%\libdtusb\settings\sapi.toml` for the whole machine, which is what the Windows sign-in screen uses. Every account may write the machine's file, so the sign-in screen speaks with the settings last chosen on that computer, by whichever account. The folder above it, which holds the speech modules, is writable by administrators only, because programs running as SYSTEM read it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -41,7 +41,7 @@ Settings are flat TOML files, read before every utterance, so a change is heard 
 * **Add speech modules** asks for the module files themselves (`DTUUSENG.BIN` and so on, from the firmware update package), as the NVDA add-on does, so a language can be installed on its own. They are copied into `%ProgramData%\libdtusb` and their voices registered, with one permission prompt.
 * **Remove speech modules** unregisters the checked languages' voices and deletes their modules. The drop-in DLLs use the same folder.
 * **Register** and **Unregister** do just that for the checked languages, for 32-bit and 64-bit programs at once.
-* The five settings below are saved as they change, to this user's file and the machine's, and the next utterance uses them.
+* Its five settings, those in the table above, are saved as they change, to this user's file and the machine's, and the next utterance uses them.
 
 When it opens, the window offers to register a language whose module is installed but whose voices are not (a "no" is remembered), and to unregister voices whose module has gone missing, since those would be listed in every program and could not speak. It also warns when the diagnostic log is on for every account.
 
@@ -72,7 +72,9 @@ All of them run with `ctest`; `sapitest` and `sapivoice` need the firmware folde
 
 ## Building
 
-The voices are built with MSVC, as 32-bit and 64-bit Release builds, as the drop-in DLLs are (see the main README). Then `stage.ps1` puts them together in `build\sapi-stage`, laid out as they are installed:
+`build-sapi.bat`, in the project folder, does all of this (see the main README).
+
+The voices are built with MSVC's v143 toolset (Visual Studio 2022's compiler, MSVC 14.30 to 14.44), as 32-bit and 64-bit Release builds in `build\msvc32` and `build\msvc64`. It is the last toolset that supports Windows 7: Visual Studio 2026's own (14.50 and later) no longer target it, and their C++ library dropped it in 14.51. Measured on the emulator, v143's code is about 5% slower than 14.52's in the 32-bit build and 17% in the 64-bit one, with the same sound. In a Visual Studio 2026 with v143 added ("MSVC v143 - VS 2022 C++ x64/x86 build tools"), `vcvarsall.bat x64 -vcvars_ver=14.44` sets it up. Then `stage.ps1` puts them together in `build\sapi-stage`, laid out as they are installed:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File sapi\stage.ps1

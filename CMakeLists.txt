@@ -2,15 +2,19 @@ cmake_minimum_required(VERSION 3.13)
 if(POLICY CMP0091)
   cmake_policy(SET CMP0091 NEW) # lets MSVC builds link the C runtime statically
 endif()
+# Release unless another build type is asked for, with a single-configuration
+# generator such as Ninja. Set before project(), which otherwise makes it
+# Debug for MSVC.
+get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT multi_config AND NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Release, Debug, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
 project(libdtusb C)
 # MSVC: no Visual C++ redistributable needed by the programs and DLLs
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-  set(CMAKE_BUILD_TYPE Release)
-endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra)

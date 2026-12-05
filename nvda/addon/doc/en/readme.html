@@ -7,9 +7,7 @@
 <body>
 <h1>DECtalk USB (emulated)</h1>
 
-<p>This add-on lets NVDA speak with an emulated Access Solutions DECtalk USB.
-It runs the unit's own speech-module firmware on emulated hardware, so the
-voice is the unit's own, not an imitation of it.</p>
+<p>This add-on lets NVDA speak with an emulated Access Solutions DECtalk USB. It runs the unit's own speech-module firmware on emulated hardware, so the voice is the unit's own, not an imitation of it.</p>
 
 <h2>Getting the firmware</h2>
 <p>The firmware belongs to Access Solutions and is not included with the add-on. You need their DECtalk USB firmware update for version 2.13, dtufirm_v213.zip, which the DECtalk Archive keeps.</p>
@@ -19,33 +17,23 @@ voice is the unit's own, not an imitation of it.</p>
 <ul>
 <li>When NVDA starts and the add-on has no firmware, which includes the first time after you install it, you are told that no firmware files have been found and asked whether you want to browse for them. Choose Yes, then choose dtufirm_v213.zip or the module files.</li>
 <li>Choose DECtalk USB (emulated) in NVDA's Select Synthesizer dialog (NVDA+Control+S). Without the firmware, NVDA reports that the synthesizer could not be loaded and keeps your current one, and you are then asked the same question.</li>
-<li>Open NVDA's settings (NVDA+Control+G), go to the DECtalk USB category,
-and press "Add speech modules". Choose dtufirm_v213.zip or the module files, then press OK or Apply to start using them.</li>
+<li>Open NVDA's settings (NVDA+Control+G), go to the DECtalk USB category, and press "Add speech modules". Choose dtufirm_v213.zip or the module files, then press OK or Apply to start using them.</li>
 </ul>
-<p>In the file browser you can choose one file, or several at once with
-Control or Shift. The modules are copied into the add-on's own folder, in synthDrivers\firmware, so they go wherever the add-on goes: a portable copy of NVDA keeps them, an update of the add-on carries them over, and removing the add-on removes them too.
-Modules are recognised by their contents, so renamed files work too. Adding
-a module for a language that is already installed replaces it.</p>
-<p>To remove a language, select it in the list of installed speech modules
-in the DECtalk USB category, press "Remove speech module", and confirm. Its
-file is deleted from the firmware folder. Press OK or Apply and, if DECtalk USB
-(emulated) is your current synthesizer, it restarts without that language.
-While DECtalk USB (emulated) is your current synthesizer, its last module
-cannot be removed; choose another synthesizer first.</p>
+<p>In the file browser you can choose one file, or several at once with Control or Shift. The modules are copied into the add-on's own folder, in synthDrivers\firmware, so they go wherever the add-on goes: a portable copy of NVDA keeps them, an update of the add-on carries them over, and removing the add-on removes them too. Modules are recognised by their contents, so renamed files work too. Adding a module for a language that is already installed replaces it.</p>
+<p>To remove a language, select it in the list of installed speech modules in the DECtalk USB category, press "Remove speech module", and confirm. Its file is deleted from the firmware folder. Press OK or Apply and, if DECtalk USB (emulated) is your current synthesizer, it restarts without that language. While DECtalk USB (emulated) is your current synthesizer, its last module cannot be removed; choose another synthesizer first.</p>
 
 <h2>Settings</h2>
 <ul>
 <li><strong>Language</strong> has one entry for each installed speech module.</li>
 <li><strong>Voice</strong> is the DECtalk speaker, by the name DEC gave it: Perfect Paul, Beautiful Betty, Huge Harry, Frail Frank, Doctor Dennis, Kit the Kid, Uppity Ursula, Rough Rita or Whispering Wendy. Your custom voices follow them.</li>
-<li><strong>Rate</strong> runs from 75 to 600 words per minute. The unit's
-own default, 180, is where it starts.</li>
+<li><strong>Rate</strong> runs from 75 to 600 words per minute. The unit's own default, 180, is where it starts.</li>
 <li><strong>Pitch</strong> and <strong>Inflection</strong> cover all the unit allows: Pitch is an average pitch from 50 Hz (0) to 350 Hz (100), and Inflection a pitch range from 0% (a monotone) to 250%. Choosing a voice sets them to that speaker's own: Paul's 122 Hz and 100% are 24 and 40. While they stay there, each language speaks with its own version of the speaker, as the unit does; moved, they hold in every language.</li>
 <li><strong>Volume</strong> uses the unit's own volume control.</li>
 <li><strong>Emulate the unit's DAC</strong> shapes the sound the way the unit's digital-to-analog converter and analog output shape it, as measured from a real unit: less bass, and a little more presence. When it is off, you hear exactly the samples the unit sends to its DAC.</li>
 <li><strong>Enable classic voices</strong> uses DECtalk's classic intonation and phrasing, as a real unit does when it is switched on, and is on at first. When it is off, the engine uses its newer rules, with stronger pitch accents and phrase breaks from its sentence parser. The voices themselves are the same either way. It sends the unit's <code>[:mode reading on]</code> or <code>[:mode reading off]</code> command.</li>
-<li><strong>Accept embedded DECtalk commands in text</strong> is off at first. When it is on, DECtalk commands such as <code>[:rate 300]</code> or <code>[:np]</code>, and phonemes in brackets, take effect in what NVDA reads instead of being read out. Control characters never do. After text with commands in it, the add-on sends its settings again before the next speech, so a command does not stay in effect.
-NVDA's own symbol processing comes first, though: at its default punctuation level it removes <code>[</code>, <code>]</code>, <code>_</code> and the stress marks before any synthesizer sees them, and turns <code>&lt;</code> and <code>&gt;</code> into words. So in NVDA's Punctuation/symbol pronunciation dialog (NVDA menu, Preferences), set "Send actual symbol to synthesizer" to "Always" for each symbol your commands and phonemes use. NVDA then sends some of them straight after their names (<code>&lt;</code> as "less&lt;"); inside brackets, the add-on takes those names out, so <code>[aa&lt;1000,15&gt;]</code> reaches the unit as you typed it.</li>
+<li><strong>Accept embedded DECtalk commands in text</strong> is off at first. When it is on, DECtalk commands such as <code>[:rate 300]</code> or <code>[:np]</code>, and phonemes in brackets, take effect in what NVDA reads instead of being read out. Control characters never do. After text with commands in it, the add-on sends its settings again before the next speech, so a command does not stay in effect.</li>
 </ul>
+<p>Embedded commands also need a setting in NVDA, because NVDA's own symbol processing comes first: at its default punctuation level it removes <code>[</code>, <code>]</code>, <code>_</code> and the stress marks before any synthesizer sees them, and turns <code>&lt;</code> and <code>&gt;</code> into words. So in NVDA's Punctuation/symbol pronunciation dialog (NVDA menu, Preferences), set "Send actual symbol to synthesizer" to "Always" for each symbol your commands and phonemes use. NVDA then sends some of them straight after their names (<code>&lt;</code> as "less&lt;"); inside brackets, the add-on takes those names out, so <code>[aa&lt;1000,15&gt;]</code> reaches the unit as you typed it.</p>
 
 <h2>Custom voices</h2>
 <p>A custom voice is one of the DECtalk speakers with some of its voice parameters changed, as DECtalk's <code>[:dv]</code> command changes them. Custom voices are listed in the Voice setting after the speakers, and work like them, Pitch and Inflection included.</p>
@@ -55,18 +43,14 @@ NVDA's own symbol processing comes first, though: at its default punctuation lev
 <li><strong>Delete</strong> deletes the voice selected. If it is in use, the speaker it was based on takes its place.</li>
 <li><strong>Import</strong> and <strong>Export</strong> read and write <code>.dtv</code> files, the form the DECtalk for NVDA add-on describes for its voices, so you can share a voice or move it between the two.</li>
 </ul>
-<p>The editor shows the values as they are in the language of the Language setting. Only what you change is kept: what you leave as it is stays the speaker's own in every language, since US English has its own versions of the speakers and the other languages share theirs. The gains (gv, gn, and g1 to g5) all set the level of the voiced sound, at different points of the synthesizer; g5 is the one the DECtalk source calls loudness (lo). Parameters that change nothing on the unit are left out: bf, the baseline fall, and those of DECtalk 5.0's HLSyn synthesizer.</p>
+<p>The editor shows the values as they are in the language of the Language setting. Only what you change is kept: what you leave as it is stays the speaker's own in every language, since US English has its own versions of the speakers and the other languages share theirs.</p>
+<p>The gains (gv, gn, and g1 to g5) all set the level of the voiced sound, at different points of the synthesizer; g5 is the one the DECtalk source calls loudness (lo). Parameters that change nothing on the unit are left out: bf, the baseline fall, and those of DECtalk 5.0's HLSyn synthesizer.</p>
 <p>Custom voices are kept in <code>dtusbemu-voices.json</code> in NVDA's configuration folder, so updating or reinstalling the add-on keeps them.</p>
 
 <h2>Languages</h2>
-<p>When the language changes, either from the Language setting or through
-NVDA's automatic language switching, the unit restarts into the other
-module, just as the real one does. The other modules beep briefly when they
-start, as the real unit does. The US English module would say "DECtalk USB
-ready" instead; the add-on leaves that out.</p>
+<p>When the language changes, either from the Language setting or through NVDA's automatic language switching, the unit restarts into the other module, as the real one does, and the other modules beep briefly as they start. The US English module would say "DECtalk USB ready" instead; the add-on leaves that out.</p>
 
 <h2>Credits</h2>
-<p>The emulator is libdtusb. The reference recordings that it was checked
-against are by Aksel Christoffersen.</p>
+<p>The emulator is libdtusb. The reference recordings that it was checked against are by Aksel Christoffersen.</p>
 </body>
 </html>
